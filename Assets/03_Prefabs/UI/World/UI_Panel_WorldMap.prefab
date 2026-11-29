@@ -121,12 +121,16 @@ MonoBehaviour:
   _workbenchIcon: {fileID: 21300000, guid: 2c3713783f457ab48a6554f0ad56d1d0, type: 3}
   _startSofaIcon: {fileID: 21300000, guid: 28b95d469a037304684270f3d97f13ee, type: 3}
   _startSofaColor: {r: 1, g: 0.8784314, b: 0.5019608, a: 1}
-  _monsterSpawnerIcon: {fileID: 21300000, guid: 296300ed3f074c541a93e58a71345932, type: 3}
-  _monsterSpawnerColor: {r: 0.9411765, g: 0.3764706, b: 0.21960784, a: 1}
+  _treantMinionSpawnerIcon: {fileID: 21300000, guid: 88da0658b434e594eae6cb99958c02fb, type: 3}
+  _treantTreeSpawnerIcon: {fileID: 21300000, guid: 92363c5101dc21444bf618740443f085, type: 3}
+  _monsterSpawnerIcon: {fileID: 21300000, guid: 88da0658b434e594eae6cb99958c02fb, type: 3}
+  _monsterSpawnerColor: {r: 1, g: 1, b: 1, a: 1}
   _compactStructureIconSize: 22
   _expandedStructureIconSize: 56
   _compactLandmarkIconSize: 16
   _expandedLandmarkIconSize: 38
+  _compactSpawnerIconSize: 22
+  _expandedSpawnerIconSize: 56
   _enableIconOutline: 1
   _iconOutlineColor: {r: 0.07058824, g: 0.05490196, b: 0.05490196, a: 0.92156863}
   _compactIconOutlineWidth: 1

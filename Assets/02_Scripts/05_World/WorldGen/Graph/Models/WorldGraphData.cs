@@ -50,7 +50,10 @@ public class WorldGraphData
 
     public Node GetParentNode(Node childNode)
     {
-        var connection = _nodeConnections.FirstOrDefault(conn => conn.ChildNode == childNode);
+        var connection = _nodeConnections.FirstOrDefault(conn =>
+            conn.ChildNode == childNode && conn.ParentNode.Depth < childNode.Depth)
+            ?? _nodeConnections.FirstOrDefault(conn =>
+                conn.ChildNode == childNode && conn.ParentNode.Depth <= childNode.Depth);
         return connection != null ? connection.ParentNode : null;
     }
 

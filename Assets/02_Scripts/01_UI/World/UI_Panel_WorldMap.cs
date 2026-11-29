@@ -51,12 +51,16 @@ public class UI_Panel_WorldMap : UI_Panel
     [SerializeField] private Sprite _workbenchIcon;
     [SerializeField] private Sprite _startSofaIcon;
     [SerializeField] private Color _startSofaColor = new Color32(255, 224, 128, 255);
+    [SerializeField] private Sprite _treantMinionSpawnerIcon;
+    [SerializeField] private Sprite _treantTreeSpawnerIcon;
     [SerializeField] private Sprite _monsterSpawnerIcon;
-    [SerializeField] private Color _monsterSpawnerColor = new Color32(240, 96, 56, 255);
+    [SerializeField] private Color _monsterSpawnerColor = Color.white;
     [SerializeField, Min(1f)] private float _compactStructureIconSize = 22f;
     [SerializeField, Min(1f)] private float _expandedStructureIconSize = 56f;
     [SerializeField, Min(1f)] private float _compactLandmarkIconSize = 16f;
     [SerializeField, Min(1f)] private float _expandedLandmarkIconSize = 38f;
+    [SerializeField, Min(1f)] private float _compactSpawnerIconSize = 22f;
+    [SerializeField, Min(1f)] private float _expandedSpawnerIconSize = 56f;
 
     [Header("Icon Outline")]
     [SerializeField] private bool _enableIconOutline = true;
@@ -1090,6 +1094,8 @@ public class UI_Panel_WorldMap : UI_Panel
             || (_refrigeratorIcon != null && atlas.CanBindTo(_refrigeratorIcon))
             || (_workbenchIcon != null && atlas.CanBindTo(_workbenchIcon))
             || (_startSofaIcon != null && atlas.CanBindTo(_startSofaIcon))
+            || (_treantMinionSpawnerIcon != null && atlas.CanBindTo(_treantMinionSpawnerIcon))
+            || (_treantTreeSpawnerIcon != null && atlas.CanBindTo(_treantTreeSpawnerIcon))
             || (_monsterSpawnerIcon != null && atlas.CanBindTo(_monsterSpawnerIcon));
     }
 
@@ -1142,6 +1148,28 @@ public class UI_Panel_WorldMap : UI_Panel
     private static bool IsMonsterSpawnerPrefab(string prefabName) =>
         !string.IsNullOrEmpty(prefabName)
         && prefabName.EndsWith("Spawner", System.StringComparison.OrdinalIgnoreCase);
+
+    private Sprite GetMonsterSpawnerIcon(string prefabName)
+    {
+        if (!string.IsNullOrEmpty(prefabName))
+        {
+            // 프리팹 이름 접두사가 "Treeant"이므로 Minion 판별을 먼저 수행한다.
+            if (prefabName.IndexOf("Minion", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (_treantMinionSpawnerIcon != null) return _treantMinionSpawnerIcon;
+            }
+            else if (prefabName.IndexOf("TreeAutmn", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || prefabName.IndexOf("TreeAutumn", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || prefabName.IndexOf("TreeEvergreen", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || prefabName.IndexOf("TreeSpawner", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (_treantTreeSpawnerIcon != null) return _treantTreeSpawnerIcon;
+            }
+        }
+
+        if (_monsterSpawnerIcon != null) return _monsterSpawnerIcon;
+        return _treantMinionSpawnerIcon != null ? _treantMinionSpawnerIcon : _treantTreeSpawnerIcon;
+    }
 
     private void CheckMovedPlacedStructures()
     {
@@ -1199,10 +1227,11 @@ public class UI_Panel_WorldMap : UI_Panel
         _trackedPlacedStructures.Clear();
 
         float landmarkSize = _isExpanded ? _expandedLandmarkIconSize : _compactLandmarkIconSize;
+        float spawnerSize = _isExpanded ? _expandedSpawnerIconSize : _compactSpawnerIconSize;
         float structureSize = _isExpanded ? _expandedStructureIconSize : _compactStructureIconSize;
 
         // 0: 몬스터 스포너(집/둥지) — 탐사 완료 영역만 표시하고 파괴/배제 시 숨긴다.
-        if (_monsterSpawnerIcon != null && _monsterSpawnerIcon.texture != null && _monsterSpawnerEntries.Count > 0)
+        if (_monsterSpawnerEntries.Count > 0)
         {
             WorldObjectSpawner spawner = _mapData.LogicData != null ? GetResourceSpawner() : null;
             for (int i = 0; i < _monsterSpawnerEntries.Count; i++)
@@ -1216,14 +1245,17 @@ public class UI_Panel_WorldMap : UI_Panel
                         || WorldTeleportPlacement.Contains(_mapData.LogicData, entry.Position)))
                     continue;
 
+                Sprite spawnerIcon = GetMonsterSpawnerIcon(entry.Dispose.prefabName);
+                if (spawnerIcon == null || spawnerIcon.texture == null) continue;
+
                 Color32 tint = ApplyBrightness(_monsterSpawnerColor, _mapData.GetMarkerBrightness(entry.Normalized));
                 _structureMarkerBuffer.Add(new StructureMarkerEntry
                 {
                     LayerBucket = 0,
-                    Texture = _monsterSpawnerIcon.texture,
+                    Texture = spawnerIcon.texture,
                     SortX = entry.Position.x,
                     SortZ = entry.Position.z,
-                    Icon = new UI_StructureMarkerGraphic.Icon(_monsterSpawnerIcon, entry.Normalized, landmarkSize, tint)
+                    Icon = new UI_StructureMarkerGraphic.Icon(spawnerIcon, entry.Normalized, spawnerSize, tint)
                 });
             }
         }

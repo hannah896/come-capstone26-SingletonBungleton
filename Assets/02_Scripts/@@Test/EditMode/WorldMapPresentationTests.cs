@@ -546,7 +546,7 @@ public class WorldMapPresentationTests : InputTestFixture
         Invoke(_hud, "ToggleMap");
         Layout();
         Invoke(_map, "RefreshResourceMarkers");
-        foreach (Component graphic in ResourceGraphics) Assert.That(Property(graphic, "IconSize"), Is.EqualTo(30f));
+        foreach (Component graphic in ResourceGraphics) Assert.That(Property(graphic, "IconSize"), Is.EqualTo(60f));
 
         // 제단의 비워 둔 공간에는 실제 자원이 없으므로 지도 아이콘도 표시하지 않는다.
         logic.GetType().GetProperty("SpawnTile").SetValue(logic, new Vector2Int(52, 50));
@@ -881,8 +881,7 @@ public class WorldMapPresentationTests : InputTestFixture
             "9844010945c4dce4d8cebdaef273c0a8", // Tool_MoonGate_icon
             "87e7e2054dcb1154c8f5e7c77bbe9cd4", // Refrigerator_icon
             "2c3713783f457ab48a6554f0ad56d1d0", // Workbench_icon
-            "28b95d469a037304684270f3d97f13ee", // btn_home_1
-            "296300ed3f074c541a93e58a71345932"  // btn_danger
+            "28b95d469a037304684270f3d97f13ee"  // btn_home_1
         };
         var boundSprites = new System.Collections.Generic.HashSet<Sprite>();
         var serializedMap = new UnityEditor.SerializedObject(_map);
@@ -902,6 +901,19 @@ public class WorldMapPresentationTests : InputTestFixture
             Assert.That(expectedSprite, Is.Not.Null, $"스프라이트 로드 실패: {guid}");
             Assert.That(boundSprites.Contains(expectedSprite), Is.True, $"프리팹 바인딩 누락: {assetPath}");
         }
+        var expectedMinionSpawner = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
+            "Assets/Sprites/Icons/Spawner/TreeantMinionSpawner_icon.png");
+        var expectedTreeSpawner = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
+            "Assets/Sprites/Icons/Spawner/TreeantTreeSpawner_icon.png");
+        var oldDangerSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
+            UnityEditor.AssetDatabase.GUIDToAssetPath("296300ed3f074c541a93e58a71345932"));
+        Assert.That(expectedMinionSpawner, Is.Not.Null);
+        Assert.That(expectedTreeSpawner, Is.Not.Null);
+        Assert.That(serializedMap.FindProperty("_treantMinionSpawnerIcon").objectReferenceValue, Is.SameAs(expectedMinionSpawner));
+        Assert.That(serializedMap.FindProperty("_treantTreeSpawnerIcon").objectReferenceValue, Is.SameAs(expectedTreeSpawner));
+        Assert.That(serializedMap.FindProperty("_monsterSpawnerIcon").objectReferenceValue, Is.Not.Null);
+        Assert.That(serializedMap.FindProperty("_monsterSpawnerIcon").objectReferenceValue, Is.Not.SameAs(oldDangerSprite));
+        Assert.That(serializedMap.FindProperty("_monsterSpawnerColor").colorValue, Is.EqualTo(Color.white));
         var outlineProp = serializedMap.FindProperty("_enableIconOutline");
         Assert.That(outlineProp, Is.Not.Null);
         Assert.That(outlineProp.boolValue, Is.True);
@@ -958,6 +970,7 @@ public class WorldMapPresentationTests : InputTestFixture
             go.transform.position = new Vector3(49f + i * 0.25f, 0f, 50f);
             var placed = go.AddComponent(placedType);
             placedType.GetProperty("ItemKey").SetValue(placed, placedKeys[i]);
+            Invoke(placed, "OnEnable");
             placedObjects[i] = go;
         }
 
@@ -967,58 +980,71 @@ public class WorldMapPresentationTests : InputTestFixture
         ghostObject.transform.position = new Vector3(50f, 0f, 50f);
 
         var data = Activator.CreateInstance(FindType("WorldMapData"), _texture, _sprite, new Vector2Int(100, 100), logic);
-        Invoke(data, "InitializeFogOfWar", 10f);
-        var target = CreateMapTarget("StructureTarget", new Vector3(50f, 0f, 50f));
-        Invoke(_map, "SetTarget", target);
-        Invoke(_map, "HandleDataChanged", data);
-        Layout();
-        Invoke(_map, "UpdatePlayerMarker");
-        Invoke(_map, "LateUpdate");
-
-        // 7종 PlacedStructure + StartSofa(50,50) + 시야 내 몬스터 스포너(58,50) = 9개 (미탐사 스포너 65,50 제외)
-        Assert.That(TotalStructureIconCount(), Is.EqualTo(9));
-        var initialGraphics = StructureGraphics;
-        Assert.That(initialGraphics.Length, Is.GreaterThan(0));
-        float compactOutlineWidth = (float)Property(initialGraphics[0], "OutlineWidth");
-        Assert.That(compactOutlineWidth, Is.GreaterThan(0f));
-        foreach (Component graphic in initialGraphics)
+        try
         {
-            Assert.That((bool)Property(graphic, "OutlineEnabled"), Is.True);
-            Assert.That((float)Property(graphic, "OutlineWidth"), Is.EqualTo(compactOutlineWidth));
+            Invoke(data, "InitializeFogOfWar", 10f);
+            var target = CreateMapTarget("StructureTarget", new Vector3(50f, 0f, 50f));
+            Invoke(_map, "SetTarget", target);
+            Invoke(_map, "HandleDataChanged", data);
+            Layout();
+            Invoke(_map, "UpdatePlayerMarker");
+            Invoke(_map, "LateUpdate");
+
+            // 7종 PlacedStructure + StartSofa(50,50) + 시야 내 몬스터 스포너(58,50) = 9개 (미탐사 스포너 65,50 제외)
+            Assert.That(TotalStructureIconCount(), Is.EqualTo(9));
+            var initialGraphics = StructureGraphics;
+            Assert.That(initialGraphics.Length, Is.GreaterThan(0));
+            float compactOutlineWidth = (float)Property(initialGraphics[0], "OutlineWidth");
+            Assert.That(compactOutlineWidth, Is.GreaterThan(0f));
+            foreach (Component graphic in initialGraphics)
+            {
+                Assert.That((bool)Property(graphic, "OutlineEnabled"), Is.True);
+                Assert.That((float)Property(graphic, "OutlineWidth"), Is.EqualTo(compactOutlineWidth));
+            }
+
+            // 미탐사 스포너(65, 50) 방향으로 이동하면 시야에 들어온 스포너가 추가되어 10개가 된다.
+            target.position = new Vector3(65f, 0f, 50f);
+            Invoke(_map, "UpdatePlayerMarker");
+            Invoke(_map, "LateUpdate");
+            Assert.That(TotalStructureIconCount(), Is.EqualTo(10));
+
+            // 파괴된 몬스터 스포너 및 비활성화된 배치 구조물은 즉시 제외된다.
+            Invoke(chunk5, "MarkObjectDestroyed", 901, 100f);
+            Invoke(_map, "FlushResourceChanges");
+            Invoke(_map, "LateUpdate");
+            Assert.That(TotalStructureIconCount(), Is.EqualTo(9));
+
+            placedObjects[1].SetActive(false);
+            Invoke(placedObjects[1].GetComponent(placedType), "OnDisable");
+            Invoke(_map, "LateUpdate");
+            Assert.That(TotalStructureIconCount(), Is.EqualTo(8));
+
+            // 확장 지도 전환 시 테두리 두께가 커지고 ClearView 호출 시 구조물 마커가 정리된다.
+            Invoke(_hud, "ToggleMap");
+            Layout();
+            Invoke(_map, "LateUpdate");
+            Assert.That(TotalStructureIconCount(), Is.EqualTo(8));
+            foreach (Component graphic in StructureGraphics)
+            {
+                Assert.That((bool)Property(graphic, "OutlineEnabled"), Is.True);
+                Assert.That((float)Property(graphic, "OutlineWidth"), Is.GreaterThan(compactOutlineWidth));
+            }
+
+            Invoke(_hud, "ToggleMap");
+            Layout();
+            Invoke(_map, "ClearView");
+            Assert.That(TotalStructureIconCount(), Is.Zero);
         }
-
-        // 미탐사 스포너(65, 50) 방향으로 이동하면 시야에 들어온 스포너가 추가되어 10개가 된다.
-        target.position = new Vector3(65f, 0f, 50f);
-        Invoke(_map, "UpdatePlayerMarker");
-        Invoke(_map, "LateUpdate");
-        Assert.That(TotalStructureIconCount(), Is.EqualTo(10));
-
-        // 파괴된 몬스터 스포너 및 비활성화된 배치 구조물은 즉시 제외된다.
-        Invoke(chunk5, "MarkObjectDestroyed", 901, 100f);
-        Invoke(_map, "FlushResourceChanges");
-        Invoke(_map, "LateUpdate");
-        Assert.That(TotalStructureIconCount(), Is.EqualTo(9));
-
-        placedObjects[1].SetActive(false);
-        Invoke(_map, "LateUpdate");
-        Assert.That(TotalStructureIconCount(), Is.EqualTo(8));
-
-        // 확장 지도 전환 시 테두리 두께가 커지고 ClearView 호출 시 구조물 마커가 정리된다.
-        Invoke(_hud, "ToggleMap");
-        Layout();
-        Invoke(_map, "LateUpdate");
-        Assert.That(TotalStructureIconCount(), Is.EqualTo(8));
-        foreach (Component graphic in StructureGraphics)
+        finally
         {
-            Assert.That((bool)Property(graphic, "OutlineEnabled"), Is.True);
-            Assert.That((float)Property(graphic, "OutlineWidth"), Is.GreaterThan(compactOutlineWidth));
+            for (int i = 0; i < placedObjects.Length; i++)
+            {
+                if (placedObjects[i] != null)
+                    Invoke(placedObjects[i].GetComponent(placedType), "OnDisable");
+            }
+            placedType.GetMethod("ResetRegistry", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null);
+            Invoke(data, "Dispose");
         }
-
-        Invoke(_hud, "ToggleMap");
-        Layout();
-        Invoke(_map, "ClearView");
-        Assert.That(TotalStructureIconCount(), Is.Zero);
-        Invoke(data, "Dispose");
     }
 
     [Test]
@@ -1091,7 +1117,10 @@ public class WorldMapPresentationTests : InputTestFixture
             vh.PopulateUIVertex(ref tr, 34);
             float quadWidth = Mathf.Abs(tr.position.x - bl.position.x);
             float quadHeight = Mathf.Abs(tr.position.y - bl.position.y);
-            float expectedRatio = bonfireSprite.rect.width / bonfireSprite.rect.height;
+            Vector4 pad = UnityEngine.Sprites.DataUtility.GetPadding(bonfireSprite);
+            float trimmedWidth = bonfireSprite.rect.width - pad.x - pad.z;
+            float trimmedHeight = bonfireSprite.rect.height - pad.y - pad.w;
+            float expectedRatio = trimmedWidth / trimmedHeight;
             Assert.That(quadWidth / quadHeight, Is.EqualTo(expectedRatio).Within(0.01f), "구조물 아이콘 종횡비가 유지되어야 한다.");
         }
 
@@ -1101,6 +1130,67 @@ public class WorldMapPresentationTests : InputTestFixture
             Invoke(structureGraphic, "OnPopulateMesh", vh);
             Assert.That(vh.currentVertCount, Is.EqualTo(4));
         }
+    }
+
+    [Test]
+    public void SpawnerIcons_MapMinionAndTreeVariantsAndRenderOutline()
+    {
+        var expectedMinion = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
+            "Assets/Sprites/Icons/Spawner/TreeantMinionSpawner_icon.png");
+        var expectedTree = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
+            "Assets/Sprites/Icons/Spawner/TreeantTreeSpawner_icon.png");
+        Assert.That(expectedMinion, Is.Not.Null);
+        Assert.That(expectedTree, Is.Not.Null);
+
+        Assert.That(Invoke(_map, "GetMonsterSpawnerIcon", "TreeantMinionAutmnSpawner"), Is.SameAs(expectedMinion));
+        Assert.That(Invoke(_map, "GetMonsterSpawnerIcon", "TreeantMinionEvergreenSpawner"), Is.SameAs(expectedMinion));
+        Assert.That(Invoke(_map, "GetMonsterSpawnerIcon", "TreeantTreeAutmnSpawner"), Is.SameAs(expectedTree));
+        Assert.That(Invoke(_map, "GetMonsterSpawnerIcon", "TreeantTreeEvergreenSpawner"), Is.SameAs(expectedTree));
+
+        var logic = Activator.CreateInstance(FindType("WorldLogicData"), new Vector2Int(100, 100), 10);
+        logic.GetType().GetProperty("SpawnTile").SetValue(logic, new Vector2Int(10, 10));
+        var chunk = Invoke(logic, "GetOrCreateChunk", new Vector2Int(5, 5));
+        var placements = (System.Collections.IList)Property(chunk, "DisposeDatas");
+
+        var minionSpawner = Activator.CreateInstance(FindType("DisposeData"));
+        minionSpawner.GetType().GetField("instanceId").SetValue(minionSpawner, 910);
+        minionSpawner.GetType().GetField("prefabName").SetValue(minionSpawner, "TreeantMinionEvergreenSpawner");
+        minionSpawner.GetType().GetField("tilePosition").SetValue(minionSpawner, new Vector2Int(50, 50));
+        placements.Add(minionSpawner);
+
+        var treeSpawner = Activator.CreateInstance(FindType("DisposeData"));
+        treeSpawner.GetType().GetField("instanceId").SetValue(treeSpawner, 911);
+        treeSpawner.GetType().GetField("prefabName").SetValue(treeSpawner, "TreeantTreeAutmnSpawner");
+        treeSpawner.GetType().GetField("tilePosition").SetValue(treeSpawner, new Vector2Int(52, 50));
+        placements.Add(treeSpawner);
+
+        var data = Activator.CreateInstance(FindType("WorldMapData"), _texture, _sprite, new Vector2Int(100, 100), logic);
+        Invoke(data, "InitializeFogOfWar", 10f);
+        var target = CreateMapTarget("SpawnerOutlineTarget", new Vector3(51f, 0f, 50f));
+        Invoke(_map, "SetTarget", target);
+        Invoke(_map, "HandleDataChanged", data);
+        Layout();
+        Invoke(_map, "UpdatePlayerMarker");
+        Invoke(_map, "LateUpdate");
+
+        var graphics = StructureGraphics;
+        Assert.That(graphics.Length, Is.GreaterThanOrEqualTo(2));
+        int totalVerts = 0;
+        foreach (Component graphic in graphics)
+        {
+            Assert.That((bool)Property(graphic, "OutlineEnabled"), Is.True);
+            Assert.That((float)Property(graphic, "OutlineWidth"), Is.GreaterThan(0f));
+            using var vh = new VertexHelper();
+            Invoke(graphic, "OnPopulateMesh", vh);
+            int iconCount = (int)Property(graphic, "IconCount");
+            Assert.That(vh.currentVertCount, Is.EqualTo(iconCount * 36),
+                "스포너 아이콘마다 8방향 실루엣 윤곽선(32) + 본체(4) = 36 정점을 생성해야 한다.");
+            totalVerts += vh.currentVertCount;
+        }
+        Assert.That(totalVerts, Is.GreaterThanOrEqualTo(72));
+
+        Invoke(_map, "ClearView");
+        Invoke(data, "Dispose");
     }
 
     private void AssertMarkerWorldPosition(RectTransform marker, Vector3 worldPosition)
@@ -1155,6 +1245,41 @@ public class WorldMapPresentationTests : InputTestFixture
     private static Type FindType(string name) => Type.GetType(name + ", Assembly-CSharp", true);
     private static object Field(object target, string name) => target.GetType().GetField(name, Members).GetValue(target);
     private static object Property(object target, string name) => target.GetType().GetProperty(name).GetValue(target);
-    private static object Invoke(object target, string name, params object[] args) =>
-        target.GetType().GetMethod(name, Members).Invoke(target, args);
+    private static object Invoke(object target, string name, params object[] args)
+    {
+        MethodInfo[] methods = target.GetType().GetMethods(Members);
+        for (int i = 0; i < methods.Length; i++)
+        {
+            MethodInfo method = methods[i];
+            if (!string.Equals(method.Name, name, StringComparison.Ordinal)) continue;
+
+            ParameterInfo[] parameters = method.GetParameters();
+            if (parameters.Length != args.Length) continue;
+
+            bool matches = true;
+            for (int j = 0; j < parameters.Length; j++)
+            {
+                object arg = args[j];
+                Type paramType = parameters[j].ParameterType;
+                if (arg == null)
+                {
+                    if (paramType.IsValueType && Nullable.GetUnderlyingType(paramType) == null)
+                    {
+                        matches = false;
+                        break;
+                    }
+                }
+                else if (!paramType.IsInstanceOfType(arg))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (matches)
+                return method.Invoke(target, args);
+        }
+
+        throw new MissingMethodException(target.GetType().FullName, name);
+    }
 }

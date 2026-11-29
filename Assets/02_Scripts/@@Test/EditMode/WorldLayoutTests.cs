@@ -84,18 +84,87 @@ public class WorldLayoutTests
         }
     }
 
-    [UnityTest] public IEnumerator Simulation_LoopedStory_RemainsPlanarAfterExistingLoopCut()
+    [UnityTest] public IEnumerator Simulation_LoopedStory_PreservesLoopAndRemainsPlanar()
     {
         object context = Context(512, new[] { -1, 0, 0, 1, 1, 2, 2, 3, 5 }, 600284815);
         object graph = Get(context, "GraphData");
         var nodes = Nodes(context);
         var edges = (IList)Get(graph, "NodeConnections");
-        var treeEdges = edges.Cast<object>().ToArray();
         edges.Add(New("NodeConnection", nodes[7], nodes[0]));
+        var allEdges = edges.Cast<object>().ToArray();
         Set(graph, "IsLooped", true);
         yield return Run("ForceSimulator", context);
-        Assert.That(Edges(context), Is.EqualTo(treeEdges));
+        Assert.That(Edges(context), Is.EqualTo(allEdges));
         AssertPlanarAndClear(context, 20f);
+    }
+
+    [UnityTest] public IEnumerator Simulation_LoopedChain_FormsClosedRing_WithProtectedTerritory()
+    {
+        int[] parents = { -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
+        object context = Context(512, parents, 600284815);
+        object graph = Get(context, "GraphData");
+        var nodes = Nodes(context);
+        var edges = (IList)Get(graph, "NodeConnections");
+        edges.Add(New("NodeConnection", nodes[12], nodes[0]));
+        var allEdges = edges.Cast<object>().ToArray();
+        Set(graph, "IsLooped", true);
+        Call(graph, "RebuildAdjacency");
+        yield return Run("ForceSimulator", context);
+        yield return Run("TerritoryBuilder", context);
+        Assert.That(Edges(context), Is.EqualTo(allEdges));
+        AssertPlanarAndClear(context, 20f);
+        var positions = nodes.Select(n => (Vector2)Get(n, "Position")).ToArray();
+        float spanX = positions.Max(p => p.x) - positions.Min(p => p.x);
+        float spanY = positions.Max(p => p.y) - positions.Min(p => p.y);
+        Assert.That(spanX, Is.GreaterThanOrEqualTo(150f), "단일 루프 체인은 X축으로도 펼쳐진 고리 형태여야 합니다.");
+        Assert.That(spanY, Is.GreaterThanOrEqualTo(150f), "단일 루프 체인은 Y축으로도 펼쳐진 고리 형태여야 합니다.");
+        Assert.That(Vector2.Distance(positions[12], positions[0]), Is.LessThan(220f), "루프의 끝과 시작 지역이 닫힌 고리처럼 인접해야 합니다.");
+        foreach (object edge in Edges(context))
+        {
+            object a = Get(edge, "ParentNode"), b = Get(edge, "ChildNode");
+            AssertWidePath(context, a, b, 8);
+        }
+        AssertOwnedTilesAgree(context);
+    }
+
+    [UnityTest] public IEnumerator Simulation_LoopedBranches_RemainsPlanarAndDeterministic()
+    {
+        var cases = new[]
+        {
+            (parents: new[] { -1, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3 }, loopFrom: 4),
+            (parents: new[] { -1, 0, 0, 0, 1, 1, 2, 2, 3, 4, 6, 8, 8, 9 }, loopFrom: 13),
+            (parents: new[] { -1, 0, 1, 2, 3, 4, 5, 6 }, loopFrom: 7)
+        };
+        foreach (int seed in new[] { 600284815, 73, -2100506294 })
+        foreach (var entry in cases)
+        {
+            object first = Context(512, entry.parents, seed);
+            object second = Context(512, entry.parents, seed);
+            object[] expectedEdges = null;
+            foreach (object context in new[] { first, second })
+            {
+                object graph = Get(context, "GraphData");
+                var nodes = Nodes(context);
+                var edges = (IList)Get(graph, "NodeConnections");
+                edges.Add(New("NodeConnection", nodes[entry.loopFrom], nodes[0]));
+                expectedEdges ??= edges.Cast<object>().ToArray();
+                Set(graph, "IsLooped", true);
+                Call(graph, "RebuildAdjacency");
+                yield return Run("ForceSimulator", context);
+            }
+            Assert.That(Edges(first).Count, Is.EqualTo(expectedEdges.Length));
+            AssertPlanarAndClear(first, 20f);
+            foreach (object node in Nodes(first))
+            {
+                var position = (Vector2)Get(node, "Position");
+                Assert.That(float.IsNaN(position.x) || float.IsInfinity(position.x), Is.False);
+                Assert.That(float.IsNaN(position.y) || float.IsInfinity(position.y), Is.False);
+                Assert.That(position.x, Is.InRange(8f, 504f));
+                Assert.That(position.y, Is.InRange(8f, 504f));
+            }
+            Assert.That(Nodes(first).Select(n => (Vector2)Get(n, "Position")).ToArray(),
+                Is.EqualTo(Nodes(second).Select(n => (Vector2)Get(n, "Position")).ToArray()));
+        }
     }
 
     [UnityTest] public IEnumerator Layout_IsDeterministic_IncludingProtectedTerritory()

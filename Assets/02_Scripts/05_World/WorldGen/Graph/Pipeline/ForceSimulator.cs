@@ -46,9 +46,7 @@ public class ForceSimulator : IGraphPipelineStage
         _ct = ct;
         await SetupSimulationParameters();
 
-        // 최종 결과에서 제거하던 루프 닫기 간선을 먼저 제거한다.
-        // 남을 트리와 관계없는 인력이 초기 배치를 꼬이게 하지 않도록 한다.
-        await CutLoopConnections();
+        _simulationResult.RebuildAdjacency();
         await ArrangeNodesInitial();
         await RunForceSimulationAsync();
 
@@ -84,29 +82,92 @@ public class ForceSimulator : IGraphPipelineStage
         if (nodes.Count == 0) return;
         _children.Clear();
         _leafCounts.Clear();
-        var parentCounts = nodes.ToDictionary(node => node, _ => 0);
-        foreach (Node node in nodes)
+
+        var nodeIndices = new Dictionary<Node, int>(nodes.Count);
+        for (int i = 0; i < nodes.Count; i++)
         {
+            Node node = nodes[i];
+            nodeIndices[node] = i;
             _children.Add(node, new List<Node>());
             node.Velocity = node.Force = Vector2.zero;
         }
+
+        // 깊이 정방향 간선으로 먼저 신장 트리를 만들고, 나머지 순환 닫기 간선을 분리한다.
+        var uf = new int[nodes.Count];
+        for (int i = 0; i < uf.Length; i++) uf[i] = i;
+        int Find(int x)
+        {
+            while (uf[x] != x) x = uf[x] = uf[uf[x]];
+            return x;
+        }
+
+        var treeEdges = new List<NodeConnection>();
+        var loopEdges = new List<NodeConnection>();
         foreach (NodeConnection edge in _simulationResult.NodeConnections)
         {
-            if (!_children.ContainsKey(edge.ParentNode) || !_children.ContainsKey(edge.ChildNode) ||
-                ++parentCounts[edge.ChildNode] > 1)
+            if (edge.ParentNode == null || edge.ChildNode == null ||
+                !nodeIndices.ContainsKey(edge.ParentNode) || !nodeIndices.ContainsKey(edge.ChildNode))
+                throw new InvalidOperationException("지역 초기 배치는 부모가 하나인 트리 연결이 필요합니다.");
+        }
+
+        foreach (NodeConnection edge in _simulationResult.NodeConnections
+            .Where(e => e.ParentNode.Depth <= e.ChildNode.Depth)
+            .Concat(_simulationResult.NodeConnections.Where(e => e.ParentNode.Depth > e.ChildNode.Depth)))
+        {
+            int rootA = Find(nodeIndices[edge.ParentNode]);
+            int rootB = Find(nodeIndices[edge.ChildNode]);
+            if (rootA != rootB)
+            {
+                uf[rootB] = rootA;
+                treeEdges.Add(edge);
+            }
+            else
+            {
+                loopEdges.Add(edge);
+            }
+        }
+
+        if (loopEdges.Count == 0)
+        {
+            ArrangeTreeInitial(nodes);
+        }
+        else if (loopEdges.Count == 1)
+        {
+            ArrangeCycleInitial(nodes, treeEdges, loopEdges[0]);
+        }
+        else
+        {
+            throw new InvalidOperationException("현재 지역 배치는 단일 루프 연결만 지원합니다.");
+        }
+
+        // 좌표를 맞춘 뒤의 길이를 사용해 힘의 크기도 타일 단위로 맞춘다.
+        if (_simulationResult.NodeConnections.Count > 0)
+        {
+            float fittedLength = _simulationResult.NodeConnections.Average(edge =>
+                Vector2.Distance(edge.ParentNode.Position, edge.ChildNode.Position));
+            float scale = fittedLength / Mathf.Max(MIN_DIMENSION_SIZE, _simParameter.idealEdgeLength);
+            _simParameter.idealEdgeLength = fittedLength;
+            _simParameter.repulsionStrength *= scale * scale;
+            _simParameter.minNodeDistance = _minimumClearance;
+        }
+
+        if (_worldSettings.EnableStepByStep)
+            await UniTask.Delay(TimeSpan.FromSeconds(0.1f), cancellationToken: _ct);
+    }
+
+    private void ArrangeTreeInitial(List<Node> nodes)
+    {
+        var parentCounts = nodes.ToDictionary(node => node, _ => 0);
+        foreach (NodeConnection edge in _simulationResult.NodeConnections)
+        {
+            if (++parentCounts[edge.ChildNode] > 1)
                 throw new InvalidOperationException("지역 초기 배치는 부모가 하나인 트리 연결이 필요합니다.");
             _children[edge.ParentNode].Add(edge.ChildNode);
         }
+
         // 순회 순서는 고정하고 순서 선택에만 시드 난수를 사용한다.
-        foreach (Node node in nodes)
-        {
-            List<Node> children = _children[node];
-            for (int i = children.Count - 1; i > 0; i--)
-            {
-                int j = _prng.Next(i + 1);
-                (children[i], children[j]) = (children[j], children[i]);
-            }
-        }
+        ShuffleChildren(nodes);
+
         List<Node> roots = nodes.Where(node => parentCounts[node] == 0).ToList();
         foreach (Node root in roots) CountLeaves(root);
         if (_leafCounts.Count != nodes.Count)
@@ -147,20 +208,164 @@ public class ForceSimulator : IGraphPipelineStage
         }
         if (bestClearance + GEOMETRY_EPSILON < _minimumClearance)
             throw new InvalidOperationException("지역 수와 필수 육로 폭에 맞는 교차 없는 배치를 만들 수 없습니다.");
+    }
 
-        // 좌표를 맞춘 뒤의 길이를 사용해 힘의 크기도 타일 단위로 맞춘다.
-        if (_simulationResult.NodeConnections.Count > 0)
+    private void ArrangeCycleInitial(List<Node> nodes, List<NodeConnection> treeEdges, NodeConnection loopEdge)
+    {
+        var treeAdj = new Dictionary<Node, List<Node>>(nodes.Count);
+        foreach (Node node in nodes) treeAdj[node] = new List<Node>();
+        foreach (NodeConnection edge in treeEdges)
         {
-            float fittedLength = _simulationResult.NodeConnections.Average(edge =>
-                Vector2.Distance(edge.ParentNode.Position, edge.ChildNode.Position));
-            float scale = fittedLength / Mathf.Max(MIN_DIMENSION_SIZE, _simParameter.idealEdgeLength);
-            _simParameter.idealEdgeLength = fittedLength;
-            _simParameter.repulsionStrength *= scale * scale;
-            _simParameter.minNodeDistance = _minimumClearance;
+            treeAdj[edge.ParentNode].Add(edge.ChildNode);
+            treeAdj[edge.ChildNode].Add(edge.ParentNode);
         }
 
-        if (_worldSettings.EnableStepByStep)
-            await UniTask.Delay(TimeSpan.FromSeconds(0.1f), cancellationToken: _ct);
+        // 트리에서 루프 간선 양 끝을 잇는 유일한 경로가 고리(Cycle)의 뼈대가 된다.
+        var bfsParent = new Dictionary<Node, Node>(nodes.Count);
+        var queue = new Queue<Node>();
+        Node start = loopEdge.ChildNode;
+        Node end = loopEdge.ParentNode;
+        bfsParent[start] = null;
+        queue.Enqueue(start);
+        while (queue.Count > 0)
+        {
+            Node curr = queue.Dequeue();
+            if (curr == end) break;
+            foreach (Node next in treeAdj[curr])
+            {
+                if (bfsParent.ContainsKey(next)) continue;
+                bfsParent[next] = curr;
+                queue.Enqueue(next);
+            }
+        }
+
+        var cycle = new List<Node>();
+        if (bfsParent.ContainsKey(end))
+        {
+            for (Node curr = end; curr != null; curr = bfsParent[curr])
+                cycle.Add(curr);
+            cycle.Reverse();
+        }
+        if (cycle.Count < 3)
+            throw new InvalidOperationException("루프 배치는 최소 3개 이상의 지역으로 이루어진 순환이 필요합니다.");
+
+        var cycleSet = new HashSet<Node>(cycle);
+        var visited = new HashSet<Node>(cycle);
+        foreach (Node cycleNode in cycle)
+        {
+            var outQueue = new Queue<Node>();
+            outQueue.Enqueue(cycleNode);
+            while (outQueue.Count > 0)
+            {
+                Node curr = outQueue.Dequeue();
+                foreach (Node next in treeAdj[curr])
+                {
+                    if (cycleSet.Contains(next) || !visited.Add(next)) continue;
+                    _children[curr].Add(next);
+                    outQueue.Enqueue(next);
+                }
+            }
+        }
+        if (visited.Count != nodes.Count)
+            throw new InvalidOperationException("루프 그래프에 연결되지 않은 지역이 있어 배치할 수 없습니다.");
+
+        ShuffleChildren(nodes);
+
+        var externalLeaves = new int[cycle.Count];
+        for (int i = 0; i < cycle.Count; i++)
+        {
+            int leaves = 0;
+            foreach (Node child in _children[cycle[i]]) leaves += CountLeaves(child);
+            externalLeaves[i] = leaves;
+        }
+
+        float rotation = (float)_prng.NextDouble() * Mathf.PI * 2f;
+        float baseRadius = Mathf.Max(
+            cycle.Count * _simParameter.idealEdgeLength / (2f * Mathf.PI),
+            _simParameter.idealEdgeLength * 0.75f);
+
+        float bestClearance = float.NegativeInfinity;
+        var bestPositions = new Vector2[nodes.Count];
+        var weights = new float[cycle.Count];
+
+        foreach ((bool useLeafWeights, float radiusScale) in new[]
+        {
+            (true, 1.0f), (true, 1.5f), (true, 2.2f),
+            (false, 1.0f), (false, 1.5f), (false, 2.2f)
+        })
+        {
+            float radius = baseRadius * radiusScale;
+            float totalWeight = 0f;
+            for (int i = 0; i < cycle.Count; i++)
+            {
+                weights[i] = useLeafWeights ? 1f + externalLeaves[i] : 1f;
+                totalWeight += weights[i];
+            }
+
+            float cursor = rotation;
+            for (int i = 0; i < cycle.Count; i++)
+            {
+                float span = Mathf.PI * 2f * weights[i] / totalWeight;
+                float angle = cursor + span * 0.5f;
+                cycle[i].Position = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+
+                if (_children[cycle[i]].Count > 0)
+                {
+                    // 각 고리 꼭짓점의 외부 분기는 할당된 호(arc) 바깥쪽 부채꼴 안에서만 자란다.
+                    float fanSpan = Mathf.Min(span * 0.96f, Mathf.PI * 0.96f);
+                    float childCursor = angle - fanSpan * 0.5f;
+                    foreach (Node child in _children[cycle[i]])
+                    {
+                        float portion = fanSpan * _leafCounts[child] / externalLeaves[i];
+                        ArrangeOutwardSector(child, cycle[i].Position, 1, childCursor, portion);
+                        childCursor += portion;
+                    }
+                }
+                cursor += span;
+            }
+
+            FitNodesToTileGrid();
+            float clearance = MeasureLayoutClearance();
+            if (clearance > bestClearance)
+            {
+                bestClearance = clearance;
+                for (int i = 0; i < nodes.Count; i++) bestPositions[i] = nodes[i].Position;
+            }
+            if (bestClearance >= _minimumClearance * 1.5f) break;
+        }
+
+        for (int i = 0; i < nodes.Count; i++) nodes[i].Position = bestPositions[i];
+        if (bestClearance + GEOMETRY_EPSILON < _minimumClearance)
+            throw new InvalidOperationException("지역 수와 필수 육로 폭에 맞는 교차 없는 루프 배치를 만들 수 없습니다.");
+    }
+
+    private void ShuffleChildren(List<Node> nodes)
+    {
+        foreach (Node node in nodes)
+        {
+            List<Node> children = _children[node];
+            for (int i = children.Count - 1; i > 0; i--)
+            {
+                int j = _prng.Next(i + 1);
+                (children[i], children[j]) = (children[j], children[i]);
+            }
+        }
+    }
+
+    private void ArrangeOutwardSector(Node node, Vector2 origin, int depth, float start, float span)
+    {
+        float angle = start + span * 0.5f;
+        node.Position = origin + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (depth * _simParameter.idealEdgeLength);
+        if (_children[node].Count == 0) return;
+
+        float childSpan = Mathf.Min(span, Mathf.PI * 0.85f);
+        float cursor = angle - childSpan * 0.5f;
+        foreach (Node child in _children[node])
+        {
+            float portion = childSpan * _leafCounts[child] / _leafCounts[node];
+            ArrangeOutwardSector(child, origin, depth + 1, cursor, portion);
+            cursor += portion;
+        }
     }
 
     private int CountLeaves(Node node)
@@ -382,14 +587,6 @@ public class ForceSimulator : IGraphPipelineStage
         if (Mathf.Abs(Cross(b - a, c - a)) < GEOMETRY_EPSILON) return false;
         float ab = Cross(b - a, p - a), bc = Cross(c - b, p - b), ca = Cross(a - c, p - c);
         return (ab >= 0f && bc >= 0f && ca >= 0f) || (ab <= 0f && bc <= 0f && ca <= 0f);
-    }
-
-    private async UniTask CutLoopConnections()
-    {
-        _simulationResult.NodeConnections.RemoveAll(edge => edge.ParentNode.Depth > edge.ChildNode.Depth);
-        _simulationResult.RebuildAdjacency();
-        if (_worldSettings.EnableStepByStep)
-            await UniTask.Delay(TimeSpan.FromSeconds(0.1f), cancellationToken: _ct);
     }
 
     private void FitNodesToTileGrid()
