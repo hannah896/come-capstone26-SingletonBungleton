@@ -62,7 +62,7 @@ public sealed class TeleportDisposer : IGraphPipelineStage
             throw new InvalidOperationException("Highlands보다 낮은 티어에서 요구 키를 제공하는 접근 가능한 지역에 필수 텔레포트 발판을 확보하지 못했습니다.");
 
         var ends = _graph.Nodes.Where(n => n.Depth > 1 && !IsHighlands(n) &&
-            !_graph.NodeConnections.Any(c => c.ParentNode == n && c.ChildNode.Depth > n.Depth))
+            !_graph.NodeConnections.Any(c => c.ParentNode == n && c.ChildNode.Depth != n.Depth))
             .Select(n => _graph.Nodes.IndexOf(n)).OrderBy(i => i).ToList();
         var shores = ends.ToDictionary(i => i, _ => new List<Vector2Int>());
         var entries = ends.ToDictionary(i => i, _ => new List<Vector2Int>());
