@@ -45,7 +45,7 @@ public class WorldSettings : ScriptableObject
             if (value != WorldBranchSetting.Random)
                 _worldBranch = value;
             else
-                _worldBranch = (WorldBranchSetting)Random.Range(0, 4);
+                _worldBranch = (WorldBranchSetting)new System.Random(WorldSeed).Next(0, 4);
         }
     }
 

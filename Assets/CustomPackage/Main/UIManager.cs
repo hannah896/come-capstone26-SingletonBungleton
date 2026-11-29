@@ -117,7 +117,22 @@ public class UIManager : PrimaryManager
     /// <summary>
     /// 현재 Hud를 닫습니다.
     /// </summary>
-    public void CloseHud() => _huds.Close();
+    public void CloseHud() => _huds?.Close();
+
+    /// <summary>
+    /// 지정한 Hud 또는 Hud 오버레이를 닫습니다.
+    /// </summary>
+    public void CloseHud(UI_Hud hud) => _huds?.Close(hud);
+
+    /// <summary>
+    /// 지정한 Hud 오버레이를 닫습니다.
+    /// </summary>
+    public void CloseHudOverlay(Component overlay) => _huds?.CloseOverlay(overlay);
+
+    /// <summary>
+    /// 모든 Hud 오버레이를 닫습니다.
+    /// </summary>
+    public void CloseHudOverlays() => _huds?.CloseAllOverlays();
 
     #endregion
 
@@ -150,7 +165,7 @@ public class UIManager : PrimaryManager
     /// <summary>
     /// 모든 팝업을 닫습니다.
     /// </summary>
-    public void CloseAllPopups(bool withAnimation = false) => _popups.ClearAll(withAnimation);
+    public void CloseAllPopups(bool withAnimation = false) => _popups?.ClearAll(withAnimation);
 
     #endregion
 
@@ -196,6 +211,7 @@ public class UIManager : PrimaryManager
     public override void Clear()
     {
         CloseHud();
+        CloseHudOverlays();
         CloseAllPopups(false);
     }
 
@@ -214,6 +230,13 @@ public class UIManager : PrimaryManager
         // 현재 활성화된 Hud
         private UI_Hud _current;
 
+        // Hud 캔버스 위에 함께 띄운 오버레이 목록 (씬 전환 시 함께 정리)
+        private readonly List<Component> _overlays = new();
+
+        // 비동기 로드 중 Close/Clear가 호출된 뒤 뒤늦게 인스턴스가 생성되는 것을 막는다.
+        private int _hudGeneration;
+        private int _overlayGeneration;
+
         #endregion
 
         #region Constructor
@@ -231,6 +254,8 @@ public class UIManager : PrimaryManager
         // Hud 표시
         public async UniTask<T> Show<T>(string key, CancellationToken ct) where T : UI_Hud
         {
+            int generation = _hudGeneration;
+
             if (_root == null)
             {
                 try
@@ -249,12 +274,12 @@ public class UIManager : PrimaryManager
             }
 
             var prefab = await Main.Resource.LoadAssetAsync<T>(key, AssetCacheType.NonRequired, ct);
-            if (prefab == null) return null;
+            if (prefab == null || ct.IsCancellationRequested || generation != _hudGeneration) return null;
 
             var instance = Object.Instantiate(prefab, _root.transform);
             if (!instance.TryGetComponent<T>(out var comp))
             {
-                Object.Destroy(instance.gameObject);
+                DestroyObject(instance.gameObject);
                 return null;
             }
 
@@ -265,9 +290,11 @@ public class UIManager : PrimaryManager
             return comp;
         }
 
-        // 현재 Hud 닫기
+        // Hud 오버레이 표시
         public async UniTask<T> ShowOverlay<T>(string key, CancellationToken ct) where T : Component
         {
+            int generation = _overlayGeneration;
+
             if (_root == null)
             {
                 try
@@ -286,24 +313,77 @@ public class UIManager : PrimaryManager
             }
 
             var prefab = await Main.Resource.LoadAssetAsync<T>(key, AssetCacheType.NonRequired, ct);
-            if (prefab == null) return null;
+            if (prefab == null || ct.IsCancellationRequested || generation != _overlayGeneration) return null;
 
             var instance = Object.Instantiate(prefab, _root.transform);
             if (!instance.TryGetComponent<T>(out var comp))
             {
-                Object.Destroy(instance.gameObject);
+                DestroyObject(instance.gameObject);
                 return null;
             }
 
+            CleanupNullOverlays();
+            _overlays.Add(comp);
             return comp;
         }
 
         public void Close()
         {
+            _hudGeneration++;
             if (_current == null) return;
 
-            Object.Destroy(_current.gameObject);
+            var current = _current;
             _current = null;
+            DestroyObject(current.gameObject);
+        }
+
+        public void Close(UI_Hud hud)
+        {
+            if (hud == null) return;
+
+            if (_current == hud)
+            {
+                Close();
+                return;
+            }
+
+            CloseOverlay(hud);
+        }
+
+        public void CloseOverlay(Component overlay)
+        {
+            if (overlay == null) return;
+
+            CleanupNullOverlays();
+            int idx = _overlays.IndexOf(overlay);
+            if (idx < 0) return;
+
+            _overlays.RemoveAt(idx);
+            DestroyObject(overlay.gameObject);
+        }
+
+        public void CloseAllOverlays()
+        {
+            _overlayGeneration++;
+
+            foreach (var overlay in _overlays)
+            {
+                if (overlay != null)
+                    DestroyObject(overlay.gameObject);
+            }
+
+            _overlays.Clear();
+        }
+
+        private void CleanupNullOverlays() => _overlays.RemoveAll(o => o == null);
+
+        private static void DestroyObject(GameObject target)
+        {
+            if (target == null) return;
+
+            target.SetActive(false);
+            if (Application.isPlaying) Object.Destroy(target);
+            else Object.DestroyImmediate(target);
         }
 
         #endregion

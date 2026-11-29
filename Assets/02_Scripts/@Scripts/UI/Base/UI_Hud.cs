@@ -6,7 +6,7 @@ public class UI_Hud : UI_Panel
         base.Close();
         if (Main.Instance != null && Main.UI != null)
         {
-            Main.UI.CloseHud();
+            Main.UI.CloseHud(this);
         }
     }
 }

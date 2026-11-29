@@ -118,9 +118,11 @@ public class UI_Hud_BossHealth : UI_Hud
         s_loading = true;
         try
         {
-            var hud = await Main.UI.ShowHudOverlay<UI_Hud_BossHealth>(AddressKey);
+            var token = Main.Scene != null ? Main.Scene.CurrentToken : default;
+            var hud = await Main.UI.ShowHudOverlay<UI_Hud_BossHealth>(AddressKey, token);
             if (hud != null) s_instance = hud;
         }
+        catch (System.OperationCanceledException) { }
         finally
         {
             s_loading = false;

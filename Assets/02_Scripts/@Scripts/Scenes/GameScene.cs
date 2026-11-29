@@ -122,7 +122,7 @@ public class GameScene : SceneBase
         }
 
         // CraftingUI를 UIManager HUD 캔버스에 로드 (시작 시 숨김)
-        var craftingUI = await Main.UI.ShowHudOverlay<CraftingUI>("CraftingUI");
+        var craftingUI = await Main.UI.ShowHudOverlay<CraftingUI>("CraftingUI", token);
         if (craftingUI != null) craftingUI.gameObject.SetActive(false);
 
         // UIKeyHandler는 CraftingUI와 별도 오브젝트로 생성 (UI가 꺼져도 입력 감지 유지)
@@ -203,7 +203,7 @@ public class GameScene : SceneBase
         Player localPlayer = FindLocalPlayer();
         if (localPlayer == null) throw new InvalidOperationException("플레이어를 생성하지 못했습니다.");
         await PlayerSaveAdapter.WaitUntilReadyAsync(localPlayer, token);
-        var worldStateHud = await Main.UI.ShowHudOverlay<UI_Hud_WorldState>("UI_Hud_WorldState");
+        var worldStateHud = await Main.UI.ShowHudOverlay<UI_Hud_WorldState>("UI_Hud_WorldState", token);
         await NetworkSaveCoordinator.RestoreLocalPlayerAsync(localPlayer, token);
         // 새 게임/방 생성/이어하기 모두 최종 복원된 플레이어 위치에서 지도를 시작한다.
         if (worldStateHud != null)

@@ -1,9 +1,10 @@
-﻿using Cysharp.Threading.Tasks;
+﻿using System;
+using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// 방 만들기 팝업. 방 이름과 최대 인원을 입력받고, UI_Popup_SelectPlayer에서 이름/성별을 확정하면
+/// 방 만들기 팝업. 방 이름, 최대 인원, 월드 옵션(브랜치/루프)을 입력받고, UI_Popup_SelectPlayer에서 이름/성별을 확정하면
 /// 호스트로 방을 생성하고 게임씬으로 전환한다.
 /// 호스트가 월드 시드/옵션을 확정해 세션에 공유하므로, 참가자들이 동일 월드를 생성한다.
 /// 버튼 처리는 UI_HUD_LobbyScene과 동일하게 SetDownUpButton + OnButtonUp 방식을 사용.
@@ -17,6 +18,16 @@ public class UI_Popup_MakeRoom : UI_Popup
     [Header("최대 인원 버튼 (인덱스 순서 = 1~4명)")]
     [SerializeField] private UI_Button[] MaxPlayerButtons;
 
+    [Header("월드 옵션 - 브랜치")]
+    [SerializeField] private UI_Button BranchPrevButton;
+    [SerializeField] private UI_Button BranchNextButton;
+    [SerializeField] private UI_Text BranchValueText;
+
+    [Header("월드 옵션 - 루프")]
+    [SerializeField] private UI_Button LoopPrevButton;
+    [SerializeField] private UI_Button LoopNextButton;
+    [SerializeField] private UI_Text LoopValueText;
+
     [Header("하단 버튼")]
     [SerializeField] private UI_Button MakeRoomButton;
     [SerializeField] private UI_Button CloseButton;
@@ -25,16 +36,46 @@ public class UI_Popup_MakeRoom : UI_Popup
     private static readonly Color SelectedColor = Color.white;
     private static readonly Color UnselectedColor = new(1f, 1f, 1f, 0f);
 
+    private static readonly WorldBranchSetting[] BranchOptions =
+    {
+        WorldBranchSetting.Never,
+        WorldBranchSetting.Least,
+        WorldBranchSetting.Default,
+        WorldBranchSetting.Most,
+        WorldBranchSetting.Random
+    };
+
+    private static readonly WorldLoopSetting[] LoopOptions =
+    {
+        WorldLoopSetting.Never,
+        WorldLoopSetting.Default,
+        WorldLoopSetting.Always
+    };
+
     // 선택된 최대 인원 (기본 4명)
     private int _maxPlayers = 4;
+    private int _branchIndex = GetDefaultIndex(BranchOptions, WorldBranchSetting.Default);
+    private int _loopIndex = GetDefaultIndex(LoopOptions, WorldLoopSetting.Default);
     private bool _continueMode;
     private bool _creating;
+
+    public WorldBranchSetting SelectedBranch => BranchOptions[Mathf.Clamp(_branchIndex, 0, BranchOptions.Length - 1)];
+    public WorldLoopSetting SelectedLoop => LoopOptions[Mathf.Clamp(_loopIndex, 0, LoopOptions.Length - 1)];
 
     public void SetContinueMode()
     {
         _continueMode = true;
         if (RoomNameInput != null && !string.IsNullOrWhiteSpace(Main.Save.PendingLoad?.worldName))
             RoomNameInput.text = Main.Save.PendingLoad.worldName;
+
+        WorldSaveData saved = Main.Save.PendingLoad?.world;
+        if (saved != null)
+        {
+            _branchIndex = GetDefaultIndex(BranchOptions, saved.branch);
+            _loopIndex = GetDefaultIndex(LoopOptions, saved.loop);
+        }
+
+        RefreshWorldOptions();
     }
     #endregion
 
@@ -53,6 +94,11 @@ public class UI_Popup_MakeRoom : UI_Popup
             button.OnButtonUp += () => OnSelectMaxPlayers(count);
         }
 
+        BindStepButton(BranchPrevButton, OnClickBranchPrev);
+        BindStepButton(BranchNextButton, OnClickBranchNext);
+        BindStepButton(LoopPrevButton, OnClickLoopPrev);
+        BindStepButton(LoopNextButton, OnClickLoopNext);
+
         if (MakeRoomButton != null)
         {
             MakeRoomButton.SetDownUpButton();
@@ -66,6 +112,60 @@ public class UI_Popup_MakeRoom : UI_Popup
         }
 
         RefreshMaxPlayerButtons();
+        RefreshWorldOptions();
+    }
+
+    private static void BindStepButton(UI_Button button, Action handler)
+    {
+        if (button == null) return;
+        button.SetDownUpButton();
+        button.OnButtonUp += handler;
+    }
+
+    private void OnClickBranchPrev() => StepBranch(-1);
+    private void OnClickBranchNext() => StepBranch(1);
+    private void OnClickLoopPrev() => StepLoop(-1);
+    private void OnClickLoopNext() => StepLoop(1);
+
+    private void StepBranch(int delta)
+    {
+        if (_continueMode || _creating) return;
+        _branchIndex = WrapIndex(_branchIndex + delta, BranchOptions.Length);
+        RefreshWorldOptions();
+    }
+
+    private void StepLoop(int delta)
+    {
+        if (_continueMode || _creating) return;
+        _loopIndex = WrapIndex(_loopIndex + delta, LoopOptions.Length);
+        RefreshWorldOptions();
+    }
+
+    private void RefreshWorldOptions()
+    {
+        if (BranchValueText != null)
+            BranchValueText.Text = NetworkWorldConfig.GetBranchLabel(SelectedBranch);
+        if (LoopValueText != null)
+            LoopValueText.Text = NetworkWorldConfig.GetLoopLabel(SelectedLoop);
+
+        bool editable = !_continueMode;
+        if (BranchPrevButton != null) BranchPrevButton.gameObject.SetActive(editable);
+        if (BranchNextButton != null) BranchNextButton.gameObject.SetActive(editable);
+        if (LoopPrevButton != null) LoopPrevButton.gameObject.SetActive(editable);
+        if (LoopNextButton != null) LoopNextButton.gameObject.SetActive(editable);
+    }
+
+    private static int GetDefaultIndex<T>(T[] options, T target)
+    {
+        int index = Array.IndexOf(options, target);
+        return index >= 0 ? index : 0;
+    }
+
+    private static int WrapIndex(int index, int length)
+    {
+        if (length <= 0) return 0;
+        int wrapped = index % length;
+        return wrapped < 0 ? wrapped + length : wrapped;
     }
 
     // 최대 인원 선택
@@ -118,17 +218,17 @@ public class UI_Popup_MakeRoom : UI_Popup
             ? RoomNameInput.text
             : "TestRoom";
 
-        // 호스트가 월드 시드/옵션을 확정 (마일스톤1: 옵션은 기본값, 시드만 랜덤)
+        // 호스트가 월드 시드/옵션을 확정 (Random 브랜치는 세션 공유 전에 실제 값으로 고정)
         int seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
-        WorldBranchSetting branch = WorldBranchSetting.Default;
-        WorldLoopSetting loop = WorldLoopSetting.Default;
+        WorldBranchSetting branch = NetworkWorldConfig.ResolveBranch(SelectedBranch, seed);
+        WorldLoopSetting loop = SelectedLoop;
         WorldSize size = WorldSize.Large;
         if (_continueMode)
         {
             WorldSaveData saved = Main.Save.PendingLoad?.world;
             if (saved == null) { SaveManager.ShowError("이어할 저장 데이터가 없습니다."); return; }
             seed = saved.seed;
-            branch = saved.branch;
+            branch = NetworkWorldConfig.ResolveBranch(saved.branch, saved.seed);
             loop = saved.loop;
             size = saved.size;
         }
@@ -139,7 +239,7 @@ public class UI_Popup_MakeRoom : UI_Popup
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        Debug.Log($"[UI_Popup_MakeRoom] 방 생성: {roomName} (최대 {_maxPlayers}명, seed {seed})");
+        Debug.Log($"[UI_Popup_MakeRoom] 방 생성: {roomName} (최대 {_maxPlayers}명, seed {seed}, branch {branch}, loop {loop})");
 #endif
 
         // 방 생성 + 옵션을 세션 속성으로 공유

@@ -207,7 +207,7 @@ public class UI_Popup_EnterRoom : UI_Popup
 
             // 복제본에 컴포넌트 확보(프리팹에 미리 안 붙어 있어도 런타임에 부착)
             UI_Button_Room button = go.GetOrAddComponent<UI_Button_Room>();
-            button.SetInfo(room.Name, room.PlayerCount, room.MaxPlayers);
+            button.SetInfo(room);
             button.Bind();
             button.OnClicked += OnClickRoom;
             _roomButtons.Add(button);

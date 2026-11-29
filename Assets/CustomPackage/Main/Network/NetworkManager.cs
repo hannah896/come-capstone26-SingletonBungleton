@@ -816,7 +816,8 @@ public class NetworkManager : CoreManager
         {
             // 목록에 노출되고 참가 가능한 방만 (닫힌/숨김 세션 제외)
             if (!session.IsVisible) continue;
-            rooms.Add(new RoomInfo(session.Name, session.PlayerCount, session.MaxPlayers));
+            bool hasWorldOptions = TryReadWorldOptions(session, out WorldBranchSetting branch, out WorldLoopSetting loop);
+            rooms.Add(new RoomInfo(session.Name, session.PlayerCount, session.MaxPlayers, hasWorldOptions, branch, loop));
         }
 
         // 나중에 열리는 UI가 즉시 그릴 수 있도록 보관해둔다
@@ -828,6 +829,29 @@ public class NetworkManager : CoreManager
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         Debug.Log($"[NetworkManager] Session list updated: {sessionList.Count} sessions");
 #endif
+    }
+
+    // 세션 속성에서 방 목록 표시용 브랜치/루프 옵션을 읽는다.
+    private static bool TryReadWorldOptions(
+        SessionInfo session, out WorldBranchSetting branch, out WorldLoopSetting loop)
+    {
+        branch = WorldBranchSetting.Default;
+        loop = WorldLoopSetting.Default;
+        if (session == null || session.Properties == null) return false;
+
+        if (!session.Properties.TryGetValue(NetworkWorldConfig.KeyBranch, out var branchProp) ||
+            !session.Properties.TryGetValue(NetworkWorldConfig.KeyLoop, out var loopProp))
+            return false;
+
+        int branchInt = branchProp;
+        int loopInt = loopProp;
+        if (!Enum.IsDefined(typeof(WorldBranchSetting), branchInt) ||
+            !Enum.IsDefined(typeof(WorldLoopSetting), loopInt))
+            return false;
+
+        branch = (WorldBranchSetting)branchInt;
+        loop = (WorldLoopSetting)loopInt;
+        return true;
     }
 
     // 서버에서 연결 해제됨 (클라이언트: 호스트 종료/강퇴 등)
@@ -1355,15 +1379,32 @@ public readonly struct RoomInfo
     public readonly string Name;
     public readonly int PlayerCount;
     public readonly int MaxPlayers;
+    public readonly bool HasWorldOptions;
+    public readonly WorldBranchSetting Branch;
+    public readonly WorldLoopSetting Loop;
 
     // 정원 미달이면 참가 가능
     public bool IsJoinable => PlayerCount < MaxPlayers;
 
     public RoomInfo(string name, int playerCount, int maxPlayers)
+        : this(name, playerCount, maxPlayers, false, WorldBranchSetting.Default, WorldLoopSetting.Default)
+    {
+    }
+
+    public RoomInfo(
+        string name,
+        int playerCount,
+        int maxPlayers,
+        bool hasWorldOptions,
+        WorldBranchSetting branch,
+        WorldLoopSetting loop)
     {
         Name = name;
         PlayerCount = playerCount;
         MaxPlayers = maxPlayers;
+        HasWorldOptions = hasWorldOptions;
+        Branch = branch;
+        Loop = loop;
     }
 }
 

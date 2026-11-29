@@ -26,6 +26,42 @@ public static class NetworkWorldConfig
     public const string KeyLoop = "wgLoop";
     public const string KeySize = "wgSize";
 
+    /// <summary>
+    /// Random 브랜치 설정을 시드 기준으로 결정론적으로 확정한다.
+    /// 호스트가 방 생성 시점에 이 메서드로 확정해 공유하면 모든 피어가 동일한 브랜치 값을 사용한다.
+    /// </summary>
+    public static WorldBranchSetting ResolveBranch(WorldBranchSetting branch, int seed)
+    {
+        if (branch != WorldBranchSetting.Random && System.Enum.IsDefined(typeof(WorldBranchSetting), branch))
+            return branch;
+
+        return (WorldBranchSetting)new System.Random(seed).Next(0, 4);
+    }
+
+    /// <summary>브랜치 설정의 UI 표시용 한글 라벨을 반환한다.</summary>
+    public static string GetBranchLabel(WorldBranchSetting branch) => branch switch
+    {
+        WorldBranchSetting.Never => "없음",
+        WorldBranchSetting.Least => "적음",
+        WorldBranchSetting.Default => "기본",
+        WorldBranchSetting.Most => "많음",
+        WorldBranchSetting.Random => "랜덤",
+        _ => branch.ToString()
+    };
+
+    /// <summary>루프 설정의 UI 표시용 한글 라벨을 반환한다.</summary>
+    public static string GetLoopLabel(WorldLoopSetting loop) => loop switch
+    {
+        WorldLoopSetting.Never => "없음",
+        WorldLoopSetting.Default => "기본",
+        WorldLoopSetting.Always => "항상",
+        _ => loop.ToString()
+    };
+
+    /// <summary>방 목록 등에 표시할 브랜치·루프 요약 문자열을 반환한다.</summary>
+    public static string FormatWorldOptions(WorldBranchSetting branch, WorldLoopSetting loop) =>
+        $"브랜치: {GetBranchLabel(branch)} · 루프: {GetLoopLabel(loop)}";
+
     /// <summary>월드 옵션 → 세션 int 속성 딕셔너리 (호스트가 방 생성 시 사용)</summary>
     public static Dictionary<string, int> ToProperties(
         WorldBranchSetting branch, WorldLoopSetting loop, int seed, WorldSize size)
