@@ -13,10 +13,10 @@ public class UI_Panel_WorldMap : UI_Panel
     [Header("UI References")]
     [SerializeField] private UI_Image _mapImage;
     [SerializeField] private RectTransform _playerMarker;
-    [Tooltip("로컬 인디케이터의 Marker 이미지만 연결한다. 원격 플레이어에게는 시야선을 복제하지 않는다.")]
-    [SerializeField] private RectTransform _remoteMarkerTemplate;
 
     [Header("Marker Settings")]
+    [Tooltip("다른 플레이어의 위치에 표시할 아이콘 스프라이트다.")]
+    [SerializeField] private Sprite _remoteMarkerIcon;
     [Tooltip("Main Camera의 수평 시야 방향에 맞춰 로컬 플레이어 마커와 시야선을 함께 회전한다.")]
     [FormerlySerializedAs("_rotateSightArea")]
     [SerializeField] private bool _rotatePlayerMarker = true;
@@ -191,8 +191,6 @@ public class UI_Panel_WorldMap : UI_Panel
         if (!TryGetComponent<GraphicRaycaster>(out _)) gameObject.AddComponent<GraphicRaycaster>();
 
         if (_playerMarker != null) _playerMarker.localRotation = Quaternion.identity;
-        if (_remoteMarkerTemplate == null && _playerMarker != null)
-            _remoteMarkerTemplate = _playerMarker.Find("Marker") as RectTransform;
 
         // 배경 이미지와 지도 이미지를 혼동하지 않도록, 전체 지도용 UI_Image는 프리팹에서 명시적으로 연결한다.
         _navigation = UI_MapViewport.Create(_mapImage, null, _playerMarker,
@@ -505,7 +503,7 @@ public class UI_Panel_WorldMap : UI_Panel
 
     private void RefreshRemotePlayers()
     {
-        if (_mapData?.Sprite == null || _navigation == null || _remoteMarkerTemplate == null) return;
+        if (_mapData?.Sprite == null || _navigation == null || _remoteMarkerIcon == null) return;
 
         _remoteTargets.Clear();
         foreach (Player player in Object.FindObjectsByType<Player>(FindObjectsSortMode.None))
@@ -524,17 +522,21 @@ public class UI_Panel_WorldMap : UI_Panel
     private void AddRemoteMarker(Transform target)
     {
         if (target == null || target == _target || _remoteMarkers.ContainsKey(target)
-            || _navigation == null || _playerMarker == null || _remoteMarkerTemplate == null) return;
+            || _navigation == null || _playerMarker == null || _remoteMarkerIcon == null) return;
 
-        var marker = new GameObject("RemotePlayerMarker", typeof(RectTransform), typeof(Canvas)).GetComponent<RectTransform>();
-        marker.gameObject.layer = _playerMarker.gameObject.layer;
+        var markerObject = new GameObject("RemotePlayerMarker", typeof(RectTransform), typeof(Canvas), typeof(Image));
+        markerObject.layer = _playerMarker.gameObject.layer;
+        var marker = (RectTransform)markerObject.transform;
         marker.SetParent(_navigation.Viewport, false);
         marker.anchorMin = marker.anchorMax = Vector2.one * 0.5f;
         marker.sizeDelta = _playerMarker.sizeDelta;
-        // 별도의 루트 아래 이미지 부분만 재사용하여 SightArea와 로컬 시야 회전을 제외한다.
-        Instantiate(_remoteMarkerTemplate, marker, false).gameObject.SetActive(true);
-        foreach (Graphic graphic in marker.GetComponentsInChildren<Graphic>(true))
-            graphic.raycastTarget = false;
+
+        Image image = markerObject.GetComponent<Image>();
+        image.sprite = _remoteMarkerIcon;
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+        image.maskable = true;
+
         marker.SetSiblingIndex(_deathMarker != null ? _deathMarker.GetSiblingIndex() : _playerMarker.GetSiblingIndex());
         _remoteMarkers.Add(target, marker);
     }

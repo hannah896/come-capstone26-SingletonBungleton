@@ -371,7 +371,7 @@ public class WorldMapPresentationTests : InputTestFixture
     }
 
     [Test]
-    public void RemoteMarkers_ReuseOnlyMarkerImageAndDoNotDuplicateTheLocalPlayer()
+    public void RemoteMarkers_UseDedicatedIconAndDoNotDuplicateTheLocalPlayer()
     {
         var local = CreateMapTarget("LocalTarget", new Vector3(500, 0, 500));
         var remote = CreateMapTarget("RemoteTarget", new Vector3(550, 0, 500));
@@ -379,21 +379,25 @@ public class WorldMapPresentationTests : InputTestFixture
         Invoke(_map, "AddRemoteMarker", local);
         Invoke(_map, "AddRemoteMarker", remote);
         Invoke(_map, "AddRemoteMarker", remote);
+        remote.rotation = Quaternion.Euler(0f, 90f, 0f);
         Invoke(_map, "UpdateRemotePlayerMarkers");
 
         Assert.That(RemoteMarkers.Count, Is.EqualTo(1));
         var marker = (RectTransform)RemoteMarkers[remote];
-        var template = (RectTransform)Field(_map, "_remoteMarkerTemplate");
+        Assert.That(marker.localRotation, Is.EqualTo(Quaternion.identity));
+        var icon = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Sprites/Icons/RemotePlayerMapMarker.png");
+        Assert.That(icon, Is.Not.Null);
         var images = marker.GetComponentsInChildren<Image>(true);
         Assert.That(images.Length, Is.EqualTo(1), "원격 마커에는 시야선 이미지를 복제하지 않는다.");
-        Assert.That(images[0].sprite, Is.SameAs(template.GetComponent<Image>().sprite));
-        Assert.That(images[0].color, Is.EqualTo(template.GetComponent<Image>().color));
+        Assert.That(images[0].sprite, Is.SameAs(icon));
+        Assert.That(images[0].preserveAspect, Is.True);
         Assert.That(images[0].raycastTarget, Is.False);
         Assert.That(images[0].maskable, Is.True);
         Assert.That(marker.Find("SightArea"), Is.Null);
         Assert.That(marker.parent, Is.SameAs(_navigation.transform));
         Assert.That(marker.parent.GetComponent<RectMask2D>(), Is.Not.Null);
         var localMarker = (RectTransform)Field(_map, "_playerMarker");
+        Assert.That(localMarker.Find("Marker").GetComponent<Image>().sprite, Is.Not.SameAs(icon));
         Assert.That(localMarker.Find("SightArea"), Is.Not.Null);
         Assert.That(marker.GetSiblingIndex(), Is.LessThan(localMarker.GetSiblingIndex()));
     }

@@ -95,7 +95,7 @@ MonoBehaviour:
       m_Calls: []
   _mapImage: {fileID: 5857425911158792403}
   _playerMarker: {fileID: 7589650809471685778}
-  _remoteMarkerTemplate: {fileID: 2079476032701603517}
+  _remoteMarkerIcon: {fileID: 21300000, guid: f853153bb3e34a1f9838743a569d663a, type: 3}
   _rotatePlayerMarker: 1
   _hideMarkerOutsideWorld: 1
   _compactMarkerSize: 30
