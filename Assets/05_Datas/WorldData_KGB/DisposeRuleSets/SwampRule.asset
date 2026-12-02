@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   ObjectRules:
   - prefabKey: ResourceNode_Grass
-    density: 0.04
+    density: 0.01333
   ItemRules:
   - prefabKey: Resource_Mushroom
     minCount: 15

@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   ObjectRules:
   - prefabKey: ResourceNode_Rock
-    density: 0.05
+    density: 0.008333
   - prefabKey: ResourceNode_Grass
-    density: 0.016
+    density: 0.005333
   ItemRules: []
   SpawnerRules: []

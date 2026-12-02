@@ -14,15 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   ObjectRules:
   - prefabKey: ResourceNode_Fir
-    density: 0.08
+    density: 0.04
   - prefabKey: ResourceNode_Rock
-    density: 0.01
+    density: 0.00125
   - prefabKey: ResourceNode_Grass
-    density: 0.01
+    density: 0.003333
   - prefabKey: ResourceNode_Branch
-    density: 0.01
+    density: 0.0025
   - prefabKey: ResourceNode_Bush
-    density: 0.014
+    density: 0.0035
   ItemRules:
   - prefabKey: Resource_Carrot
     minCount: 9
