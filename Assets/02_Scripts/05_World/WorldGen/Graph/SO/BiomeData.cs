@@ -16,9 +16,6 @@ public class BiomeData : ScriptableObject
     [Tooltip("이 바이옴의 강수 형태와 맑음/강수 기간. 현재 수분량은 각 생성 지역이 별도로 관리합니다.")]
     public BiomeWeatherSettings Weather = new BiomeWeatherSettings();
 
-    [Header("Placement Rules")]
-    [SerializeField] public DisposeRuleSet BiomeDisposeRule;
-
     [Header("Spawn Rules")]
     [SerializeField] public SpawnRuleSet BiomeSpawnRule;
 

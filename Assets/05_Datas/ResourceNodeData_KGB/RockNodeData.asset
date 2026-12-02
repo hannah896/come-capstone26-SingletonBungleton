@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: be22fbb138063ce4fa3cda1619d8354b, type: 3}
+  m_Name: RockNodeData
+  m_EditorClassIdentifier: 
+  Name: RockNodeData
+  ResourceNodeType: 2
+  MaxHealth: 6
+  GatherAmount: 1
+  RespawnTime: 2160
+  RequiredTool: 2
+  Drops:
+  - DropPrefabKey: Resource_Mineral_Stone
+    MinDropCount: 1
+    MaxDropCount: 3
+    DropChance: 1
+  - DropPrefabKey: Resource_Mineral_Coal
+    MinDropCount: 1
+    MaxDropCount: 2
+    DropChance: 0.5
+  - DropPrefabKey: Resource_Mineral_Flint
+    MinDropCount: 1
+    MaxDropCount: 2
+    DropChance: 0.5
+  DropRadius: 0.5
+  DropFxPrefabKey: 
+  GatherDirectlyToInventory: 0
+  HandPickable: 0
+  KeepAfterHarvest: 0
+  HarvestHideChildName: 

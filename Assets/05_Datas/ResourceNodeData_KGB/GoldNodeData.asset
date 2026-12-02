@@ -10,9 +10,9 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: be22fbb138063ce4fa3cda1619d8354b, type: 3}
-  m_Name: MineableNodeData
+  m_Name: GoldNodeData
   m_EditorClassIdentifier: 
-  Name: MineableNodeData
+  Name: GoldNodeData
   ResourceNodeType: 2
   MaxHealth: 6
   GatherAmount: 1
@@ -26,18 +26,18 @@ MonoBehaviour:
   - DropPrefabKey: Resource_Mineral_Coal
     MinDropCount: 1
     MaxDropCount: 1
-    DropChance: 0.35
+    DropChance: 0.25
   - DropPrefabKey: Resource_Mineral_Flint
     MinDropCount: 1
     MaxDropCount: 1
-    DropChance: 0.3
-  - DropPrefabKey: Resource_Mineral_Iron
-    MinDropCount: 1
-    MaxDropCount: 1
-    DropChance: 0.18
+    DropChance: 0.25
   - DropPrefabKey: Resource_Mineral_Gold
     MinDropCount: 1
-    MaxDropCount: 1
-    DropChance: 0.06
+    MaxDropCount: 3
+    DropChance: 1
   DropRadius: 0.5
   DropFxPrefabKey: 
+  GatherDirectlyToInventory: 0
+  HandPickable: 0
+  KeepAfterHarvest: 0
+  HarvestHideChildName: 

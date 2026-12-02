@@ -15,6 +15,16 @@ MonoBehaviour:
   m_GroupName: Prefabs_ResourceNode
   m_GUID: b0dc5580bd3e65945b189b562a76a9bf
   m_SerializeEntries:
+  - m_GUID: 02cc1778e8dd95a43b0a8fde27ce9504
+    m_Address: ResourceNode_Gold
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1ce0babe1ce0babe1ce0babe1ce0babe
+    m_Address: ResourceNode_Ice
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 47525b05d0712b4448dba24350cc3dd3
     m_Address: ResourceNode_Fir
     m_ReadOnly: 0
@@ -50,8 +60,8 @@ MonoBehaviour:
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 1ce0babe1ce0babe1ce0babe1ce0babe
-    m_Address: ResourceNode_Ice
+  - m_GUID: f65d3e830847f724cb5305c4452d7f1e
+    m_Address: ResourceNode_Iron
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

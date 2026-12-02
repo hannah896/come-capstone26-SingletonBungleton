@@ -109,6 +109,9 @@ MonoBehaviour:
   _firIcon: {fileID: 21300000, guid: 48f957c96a7fd2f4c8bb1ca0d39c061d, type: 3}
   _grassIcon: {fileID: 21300000, guid: c0698360febc38442aa2dade8cf1533d, type: 3}
   _rockIcon: {fileID: 21300000, guid: 2dfec2705713c1246bcb7c81761098e1, type: 3}
+  _ironIcon: {fileID: 21300000, guid: 4efb6fac44ce4c16bfefc1d2d0763b2f, type: 3}
+  _goldIcon: {fileID: 21300000, guid: 2188e70f98104ca39bf8c4b9fc2197af, type: 3}
+  _iceIcon: {fileID: 21300000, guid: 7d6274ceebc0bf54288699046f873a1f, type: 3}
   _compactResourceIconSize: 30
   _expandedResourceIconSize: 70
   _maxPooledResourceGraphics: 32

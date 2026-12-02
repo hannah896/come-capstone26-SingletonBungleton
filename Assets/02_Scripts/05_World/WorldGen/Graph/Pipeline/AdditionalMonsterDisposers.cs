@@ -28,9 +28,9 @@ public sealed class SpawnerDisposer : IGraphPipelineStage
         foreach (Node node in context.GraphData.Nodes)
         {
             token.ThrowIfCancellationRequested();
-            if (node?.OwnedTiles == null || node.BiomeData?.BiomeDisposeRule?.SpawnerRules == null) continue;
+            if (node?.OwnedTiles == null || node.RegionData?.RegionDisposeRule?.SpawnerRules == null) continue;
 
-            foreach (CountDisposeRule rule in node.BiomeData.BiomeDisposeRule.SpawnerRules)
+            foreach (CountDisposeRule rule in node.RegionData.RegionDisposeRule.SpawnerRules)
             {
                 token.ThrowIfCancellationRequested();
                 if (rule == null || string.IsNullOrWhiteSpace(rule.prefabKey)) continue;

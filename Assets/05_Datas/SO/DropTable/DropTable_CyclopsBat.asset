@@ -14,12 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Drops:
   - DropPrefabKey: Booty_Wing
-    MinDropCount: 0
-    MaxDropCount: 1
+    MinDropCount: 1
+    MaxDropCount: 2
     DropChance: 1
   - DropPrefabKey: Booty_MagicDust
-    MinDropCount: 0
-    MaxDropCount: 1
+    MinDropCount: 1
+    MaxDropCount: 2
     DropChance: 1
   DropRadius: 0.5
   DropFxPrefabKey: 

@@ -16,5 +16,10 @@ MonoBehaviour:
   - prefabKey: ResourceNode_Rock
     density: 0.006333
   - prefabKey: ResourceNode_Branch
-    density: 0.0025
+    density: 0.0015
+  - prefabKey: ResourceNode_Gold
+    density: 0.006333
+  - prefabKey: ResourceNode_Iron
+    density: 0.006333
   ItemRules: []
+  SpawnerRules: []

@@ -52,10 +52,10 @@ public class ItemDisposer : IGraphPipelineStage
 
     private async UniTask PlaceItemsForNodeAsync(Node node)
     {
-        if (node == null || node.BiomeData == null || node.OwnedTiles == null || node.OwnedTiles.Count == 0)
+        if (node == null || node.RegionData == null || node.OwnedTiles == null || node.OwnedTiles.Count == 0)
             return;
 
-        DisposeRuleSet ruleSet = node.BiomeData.BiomeDisposeRule;
+        DisposeRuleSet ruleSet = node.RegionData.RegionDisposeRule;
         if (ruleSet == null || ruleSet.ItemRules == null || ruleSet.ItemRules.Count == 0)
             return;
 

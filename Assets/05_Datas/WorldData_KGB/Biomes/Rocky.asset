@@ -21,7 +21,6 @@ MonoBehaviour:
     MaxDryDays: 0
     MinWetDays: 0
     MaxWetDays: 0
-  BiomeDisposeRule: {fileID: 11400000, guid: 3b81747c05686f74cb04378130c0e621, type: 2}
   BiomeSpawnRule: {fileID: 11400000, guid: 3380a818994212c46a5ed5de33898959, type: 2}
   TopKey: Rocky_Top
   AltKey: Rocky_Alt

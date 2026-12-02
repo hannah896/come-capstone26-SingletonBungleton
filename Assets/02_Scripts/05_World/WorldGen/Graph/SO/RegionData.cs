@@ -26,6 +26,10 @@ public class RegionData : ScriptableObject
 
     public BiomeData BiomeData; // 이 지역의 바이옴 데이터 (예: Forest, Desert)
 
+    [Header("Placement Rules")]
+    [Tooltip("이 지역(Region)에 적용할 오브젝트·아이템·스포너 배치 규칙")]
+    [SerializeField] public DisposeRuleSet RegionDisposeRule;
+
 
 
     [Tooltip("지형 생성 노이즈 파라미터 (직접 조정)")]

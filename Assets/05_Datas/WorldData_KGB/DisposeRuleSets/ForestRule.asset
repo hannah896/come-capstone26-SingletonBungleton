@@ -21,6 +21,8 @@ MonoBehaviour:
     density: 0.01667
   - prefabKey: ResourceNode_Branch
     density: 0.0075
+  - prefabKey: ResourceNode_Iron
+    density: 0.0033
   ItemRules:
   - prefabKey: Resource_Flower
     minCount: 14

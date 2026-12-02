@@ -557,6 +557,49 @@ public class WorldMapPresentationTests : InputTestFixture
         Assert.That(markers.Count, Is.Zero);
     }
 
+    [Test]
+    public void ResourceMarkers_UseIronGoldAndIceIcons()
+    {
+        var logic = Activator.CreateInstance(FindType("WorldLogicData"), new Vector2Int(100, 100), 10);
+        logic.GetType().GetProperty("SpawnTile").SetValue(logic, new Vector2Int(10, 10));
+        var chunk = Invoke(logic, "GetOrCreateChunk", new Vector2Int(5, 5));
+        var placements = (System.Collections.IList)Property(chunk, "DisposeDatas");
+        string[] names = { "Iron", "Gold", "Ice" };
+        int[] worldX = { 51, 52, 53 };
+        var resources = new object[names.Length];
+        for (int i = 0; i < names.Length; i++)
+        {
+            var dispose = Activator.CreateInstance(FindType("DisposeData"));
+            dispose.GetType().GetField("instanceId").SetValue(dispose, i + 1);
+            dispose.GetType().GetField("prefabName").SetValue(dispose, "ResourceNode_" + names[i]);
+            dispose.GetType().GetField("tilePosition").SetValue(dispose, new Vector2Int(worldX[i], 50));
+            placements.Add(dispose);
+            resources[i] = dispose;
+        }
+
+        var target = CreateMapTarget("OreMapTarget", new Vector3(50, 0, 50));
+        Invoke(_map, "SetTarget", target);
+        var data = Activator.CreateInstance(FindType("WorldMapData"),
+            _texture, _sprite, new Vector2Int(100, 100), logic);
+        Invoke(_map, "HandleDataChanged", data);
+        Layout();
+        Invoke(_map, "RefreshResourceMarkers");
+
+        var markers = (System.Collections.IDictionary)Field(_map, "_resourceMarkers");
+        Assert.That(markers.Count, Is.EqualTo(3));
+        for (int i = 0; i < names.Length; i++)
+        {
+            object marker = markers[resources[i]];
+            var expected = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
+                $"Assets/Sprites/Icons/ResourceNode/ResourceNode_{names[i]}_icon.png");
+            Assert.That(expected, Is.Not.Null);
+            Assert.That(Field(marker, "Icon"), Is.SameAs(expected));
+        }
+
+        Invoke(_map, "ClearView");
+        Assert.That(markers.Count, Is.Zero);
+    }
+
     private System.Collections.IDictionary RemoteMarkers =>
         (System.Collections.IDictionary)Field(_map, "_remoteMarkers");
 

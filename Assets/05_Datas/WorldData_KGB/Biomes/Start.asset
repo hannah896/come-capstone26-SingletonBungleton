@@ -21,7 +21,6 @@ MonoBehaviour:
     MaxDryDays: 15
     MinWetDays: 0.5
     MaxWetDays: 1
-  BiomeDisposeRule: {fileID: 11400000, guid: 5b73ce8a62c46224391c7eadf29af994, type: 2}
   BiomeSpawnRule: {fileID: 11400000, guid: f0337f056055d6142b1d0db33c83c4ed, type: 2}
   TopKey: Plains_Top
   AltKey: Plains_Alt

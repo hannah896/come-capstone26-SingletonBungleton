@@ -21,7 +21,6 @@ MonoBehaviour:
     MaxDryDays: 2.5
     MinWetDays: 0.5
     MaxWetDays: 1
-  BiomeDisposeRule: {fileID: 11400000, guid: 34c1818622d4206428daa162c65f74ac, type: 2}
   BiomeSpawnRule: {fileID: 11400000, guid: 0786b2a198a40ac4ea32122cb273bfb9, type: 2}
   TopKey: Snow_Top
   AltKey: Snow_Alt

@@ -18,6 +18,7 @@ MonoBehaviour:
   BaseHeightLevel: 1
   LandformType: 0
   BiomeData: {fileID: 11400000, guid: 32590653c56100048b7f43addb7308fc, type: 2}
+  RegionDisposeRule: {fileID: 11400000, guid: ab5047a8ceaec814a89d6e7af4c94077, type: 2}
   TerrainNoiseParameters: {fileID: 11400000, guid: d7967fcf49c131d45996fcb6b59f4cd3, type: 2}
   LockIDs:
   - LOCK_TIER2

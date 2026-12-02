@@ -21,6 +21,8 @@ MonoBehaviour:
     density: 0.015
   - prefabKey: ResourceNode_Bush
     density: 0.0075
+  - prefabKey: ResourceNode_Gold
+    density: 0.006
   ItemRules:
   - prefabKey: Resource_Flower
     minCount: 6

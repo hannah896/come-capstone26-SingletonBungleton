@@ -15,11 +15,5 @@ MonoBehaviour:
   ObjectRules:
   - prefabKey: ResourceNode_Branch
     density: 0.015
-  ItemRules:
-  - prefabKey: Resource_Potato
-    minCount: 15
-    maxCount: 30
-  - prefabKey: Resource_Mushroom
-    minCount: 6
-    maxCount: 12
+  ItemRules: []
   SpawnerRules: []

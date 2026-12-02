@@ -63,6 +63,9 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 48f957c96a7fd2f4c8bb1ca0d39c061d, type: 3}
     - {fileID: 21300000, guid: c0698360febc38442aa2dade8cf1533d, type: 3}
     - {fileID: 21300000, guid: 2dfec2705713c1246bcb7c81761098e1, type: 3}
+    - {fileID: 21300000, guid: 4efb6fac44ce4c16bfefc1d2d0763b2f, type: 3}
+    - {fileID: 21300000, guid: 2188e70f98104ca39bf8c4b9fc2197af, type: 3}
+    - {fileID: 21300000, guid: 7d6274ceebc0bf54288699046f873a1f, type: 3}
     bindAsDefault: 1
     isAtlasV2: 0
     cachedData: {fileID: 0}
@@ -72,6 +75,9 @@ SpriteAtlas:
     - 0a6870f562485c445b6b035283f7dc88: 21300000
     - 48f957c96a7fd2f4c8bb1ca0d39c061d: 21300000
     - 9f3cb58a72c470043b03b698c7222913: 21300000
+    - 4efb6fac44ce4c16bfefc1d2d0763b2f: 21300000
+    - 7d6274ceebc0bf54288699046f873a1f: 21300000
+    - 2188e70f98104ca39bf8c4b9fc2197af: 21300000
   m_MasterAtlas: {fileID: 0}
   m_PackedSprites:
   - {fileID: 21300000, guid: c0698360febc38442aa2dade8cf1533d, type: 3}
@@ -79,12 +85,18 @@ SpriteAtlas:
   - {fileID: 21300000, guid: 0a6870f562485c445b6b035283f7dc88, type: 3}
   - {fileID: 21300000, guid: 48f957c96a7fd2f4c8bb1ca0d39c061d, type: 3}
   - {fileID: 21300000, guid: 9f3cb58a72c470043b03b698c7222913, type: 3}
+  - {fileID: 21300000, guid: 4efb6fac44ce4c16bfefc1d2d0763b2f, type: 3}
+  - {fileID: 21300000, guid: 7d6274ceebc0bf54288699046f873a1f, type: 3}
+  - {fileID: 21300000, guid: 2188e70f98104ca39bf8c4b9fc2197af, type: 3}
   m_PackedSpriteNamesToIndex:
   - ResourceNode_Grass_icon
   - ResourceNode_Rock_icon
   - ResourceNode_Bush_icon
   - ResourceNode_Fir_icon
   - ResourceNode_Branch_icon
+  - ResourceNode_Iron_icon
+  - ResourceNode_Ice_icon
+  - ResourceNode_Gold_icon
   m_RenderDataMap: {}
   m_Tag: WorldMapResourceIcons
   m_IsVariant: 0

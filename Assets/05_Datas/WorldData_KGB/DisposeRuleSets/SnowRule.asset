@@ -11,19 +11,20 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5bdf5b2023db67d4aa58ca30033de479, type: 3}
   m_Name: SnowRule
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   ObjectRules:
   - prefabKey: ResourceNode_Fir
     density: 0.02
-  - prefabKey: ResourceNode_Rock
+  - prefabKey: ResourceNode_Gold
     density: 0.003333
   - prefabKey: ResourceNode_Ice
     density: 0.015
   - prefabKey: ResourceNode_Branch
     density: 0.0075
+  - prefabKey: ResourceNode_Iron
+    density: 0.0033
   ItemRules:
-  - ruleName: Berry
-    prefabKey: Resource_Berry
+  - prefabKey: Resource_Berry
     minCount: 6
     maxCount: 12
   SpawnerRules: []

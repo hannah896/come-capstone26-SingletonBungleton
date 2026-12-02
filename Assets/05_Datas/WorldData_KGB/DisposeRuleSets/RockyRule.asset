@@ -11,11 +11,9 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5bdf5b2023db67d4aa58ca30033de479, type: 3}
   m_Name: RockyRule
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   ObjectRules:
   - prefabKey: ResourceNode_Rock
     density: 0.008333
-  - prefabKey: ResourceNode_Grass
-    density: 0.005333
   ItemRules: []
   SpawnerRules: []

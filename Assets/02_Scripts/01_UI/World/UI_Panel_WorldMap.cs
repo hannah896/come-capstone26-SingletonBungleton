@@ -37,6 +37,9 @@ public class UI_Panel_WorldMap : UI_Panel
     [SerializeField] private Sprite _firIcon;
     [SerializeField] private Sprite _grassIcon;
     [SerializeField] private Sprite _rockIcon;
+    [SerializeField] private Sprite _ironIcon;
+    [SerializeField] private Sprite _goldIcon;
+    [SerializeField] private Sprite _iceIcon;
     [SerializeField, Min(1f)] private float _compactResourceIconSize = 40f;
     [SerializeField, Min(1f)] private float _expandedResourceIconSize = 60f;
     [SerializeField, Min(0)] private int _maxPooledResourceGraphics = 32;
@@ -703,7 +706,10 @@ public class UI_Panel_WorldMap : UI_Panel
             || (_bushIcon != null && atlas.CanBindTo(_bushIcon))
             || (_firIcon != null && atlas.CanBindTo(_firIcon))
             || (_grassIcon != null && atlas.CanBindTo(_grassIcon))
-            || (_rockIcon != null && atlas.CanBindTo(_rockIcon)))
+            || (_rockIcon != null && atlas.CanBindTo(_rockIcon))
+            || (_ironIcon != null && atlas.CanBindTo(_ironIcon))
+            || (_goldIcon != null && atlas.CanBindTo(_goldIcon))
+            || (_iceIcon != null && atlas.CanBindTo(_iceIcon)))
             _resourceAtlasDirty = true;
 
         if (IsStructureIconInAtlas(atlas))
@@ -913,6 +919,9 @@ public class UI_Panel_WorldMap : UI_Panel
         "ResourceNode_Fir" => _firIcon,
         "ResourceNode_Grass" => _grassIcon,
         "ResourceNode_Rock" => _rockIcon,
+        "ResourceNode_Iron" => _ironIcon,
+        "ResourceNode_Gold" => _goldIcon,
+        "ResourceNode_Ice" => _iceIcon,
         _ => null
     };
 

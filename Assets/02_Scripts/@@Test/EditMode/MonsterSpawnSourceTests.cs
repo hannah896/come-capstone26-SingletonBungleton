@@ -242,9 +242,9 @@ public class MonsterSpawnSourceTests
         spawnerRules.Add(rule);
         Set(rules, "SpawnerRules", spawnerRules);
         ScriptableObject biome = CreateAsset("BiomeData");
-        Set(biome, "BiomeDisposeRule", rules);
         ScriptableObject region = CreateAsset("RegionData");
         Set(region, "BiomeData", biome);
+        Set(region, "RegionDisposeRule", rules);
         object node = Create("Node");
         Set(node, "RegionData", region);
         ((IList)Get(node, "OwnedTiles")).Add(tile);

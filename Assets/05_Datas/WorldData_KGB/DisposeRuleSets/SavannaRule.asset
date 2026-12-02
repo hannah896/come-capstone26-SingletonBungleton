@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   ObjectRules:
   - prefabKey: ResourceNode_Fir
-    density: 0.008
+    density: 0.002
   - prefabKey: ResourceNode_Grass
     density: 0.005333
   ItemRules:
