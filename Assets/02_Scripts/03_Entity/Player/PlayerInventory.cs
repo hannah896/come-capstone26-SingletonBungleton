@@ -22,7 +22,7 @@ public partial class PlayerInventory : MonoBehaviour
     [Header("Tool Use")]
     [SerializeField] private float defaultToolUseRange = 2.5f;
     [SerializeField] private LayerMask toolUseLayer = ~0;
-    [Tooltip("맨손으로 나무/돌을 칠 때의 데미지 (도구보다 느리게 채집되도록 낮게 유지). 임시값.")]
+    [Tooltip("맨손으로 나무/돌을 칠 때의 데미지 (돌도구 2의 절반인 1로 유지해 2배 소요되도록 함).")]
     [SerializeField] private int bareHandDamage = 1;
     [Tooltip("화살 속도(m/s). 임시값.")]
     [SerializeField] private float arrowSpeed = 40f;
@@ -150,8 +150,8 @@ public partial class PlayerInventory : MonoBehaviour
 
         if (inputData.ToolUsePressed)
         {
-            if (!TryCookAtBonfire() && !TryUseEquippedHandTool())
-                TryBareHandHit();
+            if (!TryCookAtBonfire())
+                TryUseEquippedHandTool();
         }
 
         if (inputData.DropPressed && hoveredSlotIndex >= 0)
@@ -1187,7 +1187,7 @@ public partial class PlayerInventory : MonoBehaviour
         actionType = ActionType.None;
 
         if (!TryGetUsableHandItem(out ItemDataSO handItem, out _))
-            return false;
+            return TryGetBareHandActionType(out actionType);
 
         // 활: 대상이 없어도 쏠 수 있다
         if (IsBow(handItem))
@@ -1223,7 +1223,8 @@ public partial class PlayerInventory : MonoBehaviour
 
     public void UseEquippedHandTool()
     {
-        TryUseEquippedHandTool();
+        if (!TryUseEquippedHandTool())
+            TryBareHandHit();
     }
 
     private static ActionType GetActionTypeForTool(SurvivalToolType toolType) => toolType switch
@@ -1245,7 +1246,7 @@ public partial class PlayerInventory : MonoBehaviour
 
     /// <summary>
     /// 손에 든 도구/무기로 조준 대상을 친다 (몬스터·동물 공격 또는 채집).
-    /// 손이 비었으면 false를 반환해 맨손 채집으로 넘긴다. 무기로 몬스터·동물 외의 것을 조준해도 맨손 채집으로 넘긴다.
+    /// 손이 비었거나 사용 불가 아이템이면 false를 반환해 액션 타격 시 맨손 채집으로 넘긴다.
     /// </summary>
     private bool TryUseEquippedHandTool()
     {
@@ -1504,22 +1505,47 @@ public partial class PlayerInventory : MonoBehaviour
 
     #endregion
 
-    /// <summary>도구 없이 맨손으로 나무/돌 자원 노드를 느리게 친다.</summary>
+    /// <summary>맨손으로 나무/광물 노드를 조준 중이면 대응하는 채집 액션(Chop/Mine)을 반환한다.</summary>
+    private bool TryGetBareHandActionType(out ActionType actionType)
+    {
+        actionType = ActionType.None;
+        if (!TryGetBareHandTarget(out ResourceNode node, out _))
+            return false;
+
+        actionType = node.NodeType == ResourceNodeType.Tree ? ActionType.Chop : ActionType.Mine;
+        return true;
+    }
+
+    /// <summary>도구 없이 맨손으로 나무/돌 자원 노드를 친다. PlayerActionState 타격 프레임에서만 호출된다.</summary>
     private void TryBareHandHit()
     {
+        if (!TryGetBareHandTarget(out ResourceNode node, out DamageContext ctx))
+            return;
+
+        node.ApplyDamage(ctx);
+    }
+
+    private bool TryGetBareHandTarget(out ResourceNode node, out DamageContext ctx)
+    {
+        node = null;
+        ctx = default;
+
+        if (EquippedHand != null) return false;
         if (!TryRaycastToolTarget(defaultToolUseRange, out RaycastHit hit))
-            return;
+            return false;
 
-        ResourceNode node = hit.collider.GetComponentInParent<ResourceNode>();
-        if (node == null) return;
+        ResourceNode candidate = hit.collider.GetComponentInParent<ResourceNode>();
+        if (candidate == null) return false;
+        if (candidate.NodeType != ResourceNodeType.Tree && candidate.NodeType != ResourceNodeType.Mine)
+            return false;
 
-        // 맨손 채집은 나무/돌 노드로 한정한다.
-        if (node.NodeType != ResourceNodeType.Tree && node.NodeType != ResourceNodeType.Mine)
-            return;
+        DamageContext damageCtx = new(gameObject, hit.point, Mathf.Max(1, bareHandDamage), "Hand", ActionType.Hand);
+        if (!candidate.CanDamage(damageCtx))
+            return false;
 
-        var ctx = new DamageContext(gameObject, hit.point, Mathf.Max(1, bareHandDamage), "Hand", ActionType.Hand);
-        if (node.CanDamage(ctx))
-            node.ApplyDamage(ctx);
+        node = candidate;
+        ctx = damageCtx;
+        return true;
     }
 
     /// <summary>

@@ -216,7 +216,7 @@ public abstract class ResourceNode : MonoBehaviour, IInteractable, IDamageable, 
 
     private static bool ToolMatches(ActionType action, HarvestToolType required) => required switch
     {
-        // 도끼/곡괭이가 필요한 노드(나무·돌)는 맨손(Hand)으로도 느리게 채집 가능
+        // 도끼/곡괭이가 필요한 노드(나무·돌)는 맨손(Hand)으로도 채집 가능 (도구 대비 2배 소요)
         HarvestToolType.Axe        => action == ActionType.Chop || action == ActionType.Hand,
         HarvestToolType.Pickaxe    => action == ActionType.Mine || action == ActionType.Hand,
         HarvestToolType.Shovel     => action == ActionType.Dig,

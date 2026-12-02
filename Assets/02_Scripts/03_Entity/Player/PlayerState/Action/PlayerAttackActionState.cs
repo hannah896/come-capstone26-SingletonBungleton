@@ -13,6 +13,9 @@ public class PlayerAttackActionState : PlayerActionSubStateBase
     // Rise = 휘두르기 시작까지, Strike = 휘두르기 시작 → 타격 프레임, Length = 클립 전체 길이
     // 실제 재생 시간은 원본 / 상태 Speed. Speed는 애니메이터 상태의 Speed와 반드시 같게 맞출 것.
 
+    // 도구 공격 (Action_Chop_Begin/Loop/Stop 2배속과 일치)
+    private const float ChopSpeed = 2f;
+
     // 칼 (Sword Attack / Stable Sword Outward Slash 2.033s): 0.77s부터 베기, 0.87s에 손 속도 최대
     private const float SlashSpeed = 1.5f;
     private const float SlashRise = 0.77f / SlashSpeed;
@@ -60,7 +63,7 @@ public class PlayerAttackActionState : PlayerActionSubStateBase
         Style.Thrust => ThrustRise,
         Style.Shoot => ShootRise,
         Style.Cast => CastRise,
-        _ => 1.233f,     // Begin 0.500 + Loop 최고점 0.733
+        _ => 1.233f / ChopSpeed,     // Begin 0.500 + Loop 최고점 0.733 (원본)
     };
 
     protected override float SwingStrikeDuration => style switch
@@ -69,7 +72,7 @@ public class PlayerAttackActionState : PlayerActionSubStateBase
         Style.Thrust => ThrustStrike,
         Style.Shoot => ShootStrike,
         Style.Cast => CastStrike,
-        _ => 0.100f,     // Loop 0.733 → 0.833
+        _ => 0.100f / ChopSpeed,     // Loop 0.733 → 0.833 (원본)
     };
 
     protected override float SwingRecoverDuration => style switch
@@ -78,7 +81,7 @@ public class PlayerAttackActionState : PlayerActionSubStateBase
         Style.Thrust => ThrustLength - ThrustRise - ThrustStrike,
         Style.Shoot => ShootLength - ShootRise - ShootStrike,
         Style.Cast => CastLength - CastRise - CastStrike,
-        _ => 1.467f,     // 타격 1.333 → 액션 종료 2.800
+        _ => 1.467f / ChopSpeed,     // 타격 1.333 → 액션 종료 2.800 (원본)
     };
 
     // 창·지팡이는 앞으로 내미는 모양, 활은 시위 당기는 모양으로 1인칭에서도 보이게 한다 (나머지는 위로 들었다 내려찍기)
