@@ -104,7 +104,7 @@ public sealed class WorldTeleporter : Structure, IDisposeInitializable
                 player.WorldTeleportRequestVersion != version || !IsRequestValid(player, id) ||
                 Main.Save != null && (Main.Save.IsCapturing || Main.Save.IsRestoring)) return;
             Physics.SyncTransforms();
-            if (!TryLanding(player, destination, out destination))
+            if (!TryResolveLanding(player, logic, target, out destination))
             {
                 Toast.Show("도착 지점에 장애물이 있어 이동할 수 없습니다.");
                 return;
@@ -132,6 +132,52 @@ public sealed class WorldTeleporter : Structure, IDisposeInitializable
         {
             if (player != null && player.WorldTeleportRequestVersion == version) player.IsWorldTeleporting = false;
         }
+    }
+
+    private static bool TryResolveLanding(Player player, WorldLogicData logic, WorldTeleportPlacement target, out Vector3 position)
+    {
+        if (logic == null || target == null)
+        {
+            position = default;
+            return false;
+        }
+
+        if (TryLanding(player, target.ArrivalPosition(logic), out position))
+            return true;
+
+        Vector2 forward = new Vector2(target.arrivalTile.x - target.tile.x, target.arrivalTile.y - target.tile.y);
+        forward = forward.sqrMagnitude > 0.0001f ? forward.normalized : Vector2.up;
+        float targetY = target.Position(logic).y;
+
+        ReadOnlySpan<float> radii = stackalloc float[] { 3f, 2.5f, 4f };
+        ReadOnlySpan<float> angles = stackalloc float[] { 0f, 45f, -45f, 90f, -90f, 135f, -135f, 180f };
+
+        for (int r = 0; r < radii.Length; r++)
+        {
+            float radius = radii[r];
+            for (int a = 0; a < angles.Length; a++)
+            {
+                float angle = angles[a];
+                if (r == 0 && a == 0) continue;
+
+                float rad = angle * Mathf.Deg2Rad;
+                float cos = Mathf.Cos(rad);
+                float sin = Mathf.Sin(rad);
+                Vector2 dir = new Vector2(forward.x * cos - forward.y * sin, forward.x * sin + forward.y * cos);
+
+                float cx = target.tile.x + dir.x * radius;
+                float cz = target.tile.y + dir.y * radius;
+                if (logic.GetRegionAt(Mathf.RoundToInt(cx), Mathf.RoundToInt(cz)) != target.regionIndex) continue;
+
+                float h = logic.SampleHeight(cx, cz);
+                if (Mathf.Abs(h - targetY) > 3f) continue;
+
+                if (TryLanding(player, new Vector3(cx, h + 0.15f, cz), out position))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool TryLanding(Player player, Vector3 expected, out Vector3 position)

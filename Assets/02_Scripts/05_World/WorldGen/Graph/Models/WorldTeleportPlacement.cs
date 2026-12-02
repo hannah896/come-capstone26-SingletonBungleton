@@ -86,8 +86,8 @@ public sealed class WorldTeleportPlacement
                 logic.GetRegionAt(entry.arrivalTile.x, entry.arrivalTile.y) != entry.regionIndex))
                 throw new InvalidOperationException("저장한 텔레포트 위치와 지형이 일치하지 않습니다.");
         }
-        if (highlandsCount != 0 && highlandsCount != 2)
-            throw new InvalidOperationException("Highlands 텔레포트는 한 쌍이어야 합니다.");
+        if (highlandsCount % 2 != 0)
+            throw new InvalidOperationException("Highlands 텔레포트는 쌍을 이뤄야 합니다.");
         var pairs = new HashSet<(int, int)>();
         foreach (var entry in entries)
         {

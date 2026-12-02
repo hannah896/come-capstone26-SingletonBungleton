@@ -98,46 +98,83 @@ public class WorldTeleportTests
         }
     }
 
-    [UnityTest] public IEnumerator Highlands_UsesReachableTierThreeKeyProvider_InsteadOfTierFiveNeighbor()
+    [UnityTest] public IEnumerator Highlands_CreatesTeleportersForAllConnectedNeighbors_IncludingHigherTierChild()
     {
         object context = null;
         yield return Generate(211, c => context = c, configure: c =>
         {
-            var nodes = (IList)Get(Get(c, "GraphData"), "Nodes");
-            Set(Get(nodes[4], "RegionData"), "LockIDs", new List<string> { "LOCK_TIER4" });
-            Set(Get(nodes[0], "RegionData"), "GivenKeyIDs", new List<string> { "KEY_TIER1" });
-            Set(Get(nodes[1], "RegionData"), "LockIDs", new List<string> { "LOCK_TIER5" });
-            Set(Get(nodes[1], "RegionData"), "GivenKeyIDs", new List<string> { "KEY_TIER4" });
-            Set(Get(nodes[2], "RegionData"), "LockIDs", new List<string> { "LOCK_TIER3" });
-            Set(Get(nodes[2], "RegionData"), "GivenKeyIDs", new List<string> { "KEY_TIER4" });
-            Set(Get(nodes[3], "RegionData"), "LockIDs", new List<string> { "LOCK_TIER3" });
-            Set(Get(nodes[3], "RegionData"), "GivenKeyIDs", new List<string> { "KEY_TIER5" });
-            ((IList)Get(Get(c, "GraphData"), "NodeConnections")).Add(New("NodeConnection", nodes[4], nodes[1]));
-        });
-        var gate = Entries(context).Single(e => (bool)Get(e, "highlands") && (int)Get(e, "regionIndex") != 4);
-        Assert.That(Get(gate, "regionIndex"), Is.EqualTo(2), "직접 연결되지 않아도 적절한 티어/요구 키를 제공하는 지역을 선택해야 합니다.");
-    }
-
-    [UnityTest] public IEnumerator Highlands_DoesNotPutEntranceBehindHighlands()
-    {
-        object context = null;
-        yield return Generate(212, c => context = c, configure: c =>
-        {
             var graph = Get(c, "GraphData");
             var nodes = (IList)Get(graph, "Nodes");
             Set(Get(nodes[4], "RegionData"), "LockIDs", new List<string> { "LOCK_TIER4" });
-            foreach (int index in new[] { 1, 2 })
-            {
-                Set(Get(nodes[index], "RegionData"), "LockIDs", new List<string> { "LOCK_TIER3" });
-                Set(Get(nodes[index], "RegionData"), "GivenKeyIDs", new List<string> { "KEY_TIER4" });
-            }
+            Set(Get(nodes[4], "RegionData"), "GivenKeyIDs", new List<string> { "KEY_TIER5" });
+            Set(Get(nodes[1], "RegionData"), "LockIDs", new List<string> { "LOCK_TIER5" });
             var edges = (IList)Get(graph, "NodeConnections");
             for (int i = edges.Count - 1; i >= 0; i--)
                 if (ReferenceEquals(Get(edges[i], "ChildNode"), nodes[1])) edges.RemoveAt(i);
             edges.Add(New("NodeConnection", nodes[4], nodes[1]));
         });
-        var gate = Entries(context).Single(e => (bool)Get(e, "highlands") && (int)Get(e, "regionIndex") != 4);
-        Assert.That(Get(gate, "regionIndex"), Is.EqualTo(2), "진입기가 Highlands를 먼저 통과해야 갈 수 있는 곳에 있으면 안 됩니다.");
+        var entries = Entries(context);
+        var highlands = entries.Where(e => (bool)Get(e, "highlands")).ToList();
+        Assert.That(highlands.Count, Is.EqualTo(4), "고원 앞뒤로 연결된 모든 그래프 간선에 텔레포터 쌍을 만들어야 합니다.");
+        var pairs = highlands.Where(e => (int)Get(e, "id") < (int)Get(e, "targetId")).Select(e =>
+        {
+            var partner = highlands.Single(p => (int)Get(p, "id") == (int)Get(e, "targetId"));
+            int r0 = (int)Get(e, "regionIndex");
+            int r1 = (int)Get(partner, "regionIndex");
+            return (Math.Min(r0, r1), Math.Max(r0, r1));
+        }).ToHashSet();
+        Assert.That(pairs.Contains((0, 4)), Is.True);
+        Assert.That(pairs.Contains((1, 4)), Is.True);
+    }
+
+    [UnityTest] public IEnumerator Highlands_ConnectsAdjacentHighlandsNodes_OnBothPlateauTops()
+    {
+        object context = null;
+        var rects = new[]
+        {
+            new RectInt(44, 46, 36, 34),
+            new RectInt(5, 5, 28, 28),
+            new RectInt(39, 5, 28, 28),
+            new RectInt(73, 5, 28, 28),
+            new RectInt(87, 77, 30, 30),
+            new RectInt(),
+            new RectInt(5, 87, 30, 30)
+        };
+        yield return Generate(212, c => context = c, rectangles: rects, configure: c =>
+        {
+            var graph = Get(c, "GraphData");
+            var nodes = (IList)Get(graph, "Nodes");
+            var edges = (IList)Get(graph, "NodeConnections");
+            var heights = (float[,])Get(Get(c, "LogicData"), "HeightWorld");
+
+            Set(Get(nodes[6], "BiomeData"), "BiomeType", EnumValue("BiomeType", "Snow"));
+            Set(Get(nodes[6], "RegionData"), "LandformType", EnumValue("LandformType", "Highlands"));
+            Set(Get(nodes[6], "RegionData"), "BaseHeightLevel", EnumValue("HeightLevel", "Mesa"));
+
+            foreach (var r in new[] { rects[4], rects[6] })
+            {
+                foreach (Vector2Int tile in r.allPositionsWithin)
+                {
+                    int d = Math.Min(Math.Min(tile.x - r.xMin, r.xMax - 1 - tile.x),
+                        Math.Min(tile.y - r.yMin, r.yMax - 1 - tile.y));
+                    if (d <= 4) heights[tile.x, tile.y] = 2.5f;
+                    else if (d <= 9) heights[tile.x, tile.y] = Mathf.Lerp(2.5f, 90f, (d - 4) / 5f);
+                    else heights[tile.x, tile.y] = 90f;
+                }
+            }
+            edges.Add(New("NodeConnection", nodes[4], nodes[6]));
+        });
+
+        var finalHeights = (float[,])Get(Get(context, "LogicData"), "HeightWorld");
+        var highlands = Entries(context).Where(e => (bool)Get(e, "highlands")).ToList();
+        Assert.That(highlands.Count, Is.EqualTo(4));
+        foreach (var gate in highlands.Where(e => (int)Get(e, "regionIndex") == 4 || (int)Get(e, "regionIndex") == 6))
+        {
+            var tilePos = (Vector2Int)Get(gate, "tile");
+            var arrivalPos = (Vector2Int)Get(gate, "arrivalTile");
+            Assert.That(finalHeights[tilePos.x, tilePos.y], Is.GreaterThanOrEqualTo(85f));
+            Assert.That(finalHeights[arrivalPos.x, arrivalPos.y], Is.GreaterThanOrEqualTo(85f));
+        }
     }
 
     [UnityTest] public IEnumerator Shortcuts_DoNotConnectVeryDistantBranches()
@@ -302,6 +339,243 @@ public class WorldTeleportTests
         blocker.transform.position = new Vector3(8f, 1f, 8f); blocker.transform.localScale = new Vector3(2f, 2f, 2f);
         Physics.SyncTransforms();
         Assert.That(method.Invoke(null, args), Is.False);
+    }
+
+    [UnityTest] public IEnumerator Highlands_SkipsFlatCliffBase_AndPlacesOnPlateauTop()
+    {
+        object context = null;
+        var plateauRect = new RectInt(87, 77, 30, 30);
+        yield return Generate(215, c => context = c, configure: c =>
+        {
+            var logic = Get(c, "LogicData");
+            var heights = (float[,])Get(logic, "HeightWorld");
+            foreach (Vector2Int tile in plateauRect.allPositionsWithin)
+            {
+                int d = Math.Min(Math.Min(tile.x - plateauRect.xMin, plateauRect.xMax - 1 - tile.x),
+                    Math.Min(tile.y - plateauRect.yMin, plateauRect.yMax - 1 - tile.y));
+                if (d <= 4) heights[tile.x, tile.y] = 2.5f;
+                else if (d <= 9) heights[tile.x, tile.y] = Mathf.Lerp(2.5f, 90f, (d - 4) / 5f);
+                else heights[tile.x, tile.y] = 90f;
+            }
+        });
+        object logicData = Get(context, "LogicData");
+        float[,] finalHeights = (float[,])Get(logicData, "HeightWorld");
+        var gate = Entries(context).Single(e => (bool)Get(e, "highlands") && (int)Get(e, "regionIndex") == 4);
+        var tilePos = (Vector2Int)Get(gate, "tile");
+        var arrivalPos = (Vector2Int)Get(gate, "arrivalTile");
+        Assert.That(finalHeights[tilePos.x, tilePos.y], Is.GreaterThanOrEqualTo(85f),
+            "고원 텔레포터는 절벽 밑 평지가 아니라 고원 상단에 배치되어야 합니다.");
+        Assert.That(finalHeights[arrivalPos.x, arrivalPos.y], Is.GreaterThanOrEqualTo(85f),
+            "고원 텔레포터 도착 발판도 고원 상단에 있어야 합니다.");
+    }
+
+    [UnityTest] public IEnumerator Highlands_RecognizesLandformTypeHighlands_EvenWithNonHighlandsBiome()
+    {
+        object context = null;
+        yield return Generate(216, c => context = c, configure: c =>
+        {
+            var nodes = (IList)Get(Get(c, "GraphData"), "Nodes");
+            Set(Get(nodes[4], "BiomeData"), "BiomeType", EnumValue("BiomeType", "Snow"));
+            Set(Get(nodes[4], "RegionData"), "LandformType", EnumValue("LandformType", "Highlands"));
+        });
+        var highlands = Entries(context).Where(e => (bool)Get(e, "highlands")).ToList();
+        Assert.That(highlands.Count, Is.EqualTo(2));
+        Assert.That(highlands.Any(e => (int)Get(e, "regionIndex") == 4), Is.True);
+    }
+
+    [UnityTest] public IEnumerator Highlands_ApproachRegion_SkipsUnreachableCliffLedge()
+    {
+        object context = null;
+        var rects = new[]
+        {
+            new RectInt(44, 46, 36, 34),
+            new RectInt(5, 5, 28, 28),
+            new RectInt(39, 5, 28, 28),
+            new RectInt(73, 5, 28, 28),
+            new RectInt(87, 77, 30, 30),
+            new RectInt(39, 1, 28, 4)
+        };
+        yield return Generate(217, c => context = c, rectangles: rects, configure: c =>
+        {
+            var graph = Get(c, "GraphData");
+            var nodes = (IList)Get(graph, "Nodes");
+            var edges = (IList)Get(graph, "NodeConnections");
+            edges.Add(New("NodeConnection", nodes[2], nodes[4]));
+            Set(Get(nodes[4], "RegionData"), "LockIDs", new List<string> { "LOCK_TIER4" });
+            Set(Get(nodes[2], "RegionData"), "GivenKeyIDs", new List<string> { "KEY_TIER4" });
+            var heights = (float[,])Get(Get(c, "LogicData"), "HeightWorld");
+            foreach (Vector2Int tile in rects[5].allPositionsWithin) heights[tile.x, tile.y] = 10f;
+            foreach (Vector2Int tile in rects[2].allPositionsWithin)
+                heights[tile.x, tile.y] = tile.y >= 16 ? 40f : 10f;
+        });
+        var heightsOut = (float[,])Get(Get(context, "LogicData"), "HeightWorld");
+        var gate = Entries(context).Single(e => (bool)Get(e, "highlands") && (int)Get(e, "regionIndex") == 2);
+        var tilePos = (Vector2Int)Get(gate, "tile");
+        var arrivalPos = (Vector2Int)Get(gate, "arrivalTile");
+        Assert.That(heightsOut[tilePos.x, tilePos.y], Is.EqualTo(10f).Within(0.01f),
+            "진입 텔레포터는 걸어갈 수 없는 단절 절벽 턱이 아니라 접근 가능한 주 영역에 배치되어야 합니다.");
+        Assert.That(heightsOut[arrivalPos.x, arrivalPos.y], Is.EqualTo(10f).Within(0.01f));
+    }
+
+    [Test] public void ResolveLanding_FallsBackAroundTeleporter_WhenPrimaryArrivalIsBlocked()
+    {
+        var actor = new GameObject("FallbackTeleportActor"); _objects.Add(actor); actor.SetActive(false);
+        var player = actor.AddComponent(Type("Player"));
+        var cc = actor.AddComponent<CharacterController>(); cc.center = Vector3.up; cc.height = 2f; cc.radius = 0.4f;
+
+        var data = new TerrainData { heightmapResolution = 33, size = new Vector3(32f, 10f, 32f) };
+        _objects.Add(data);
+        var terrain = Terrain.CreateTerrainGameObject(data); _objects.Add(terrain);
+        terrain.layer = LayerMask.NameToLayer("Ground");
+
+        object logic = New("WorldLogicData", new Vector2Int(32, 32), 16);
+        int[,] territory = (int[,])Get(logic, "TerritoryWorld");
+        float[,] heights = (float[,])Get(logic, "HeightWorld");
+        for (int x = 0; x < 32; x++)
+        {
+            for (int y = 0; y < 32; y++)
+            {
+                territory[x, y] = 0;
+                heights[x, y] = 0f;
+            }
+        }
+
+        object target = New("WorldTeleportPlacement");
+        Set(target, "regionIndex", 0);
+        Set(target, "tile", new Vector2Int(16, 16));
+        Set(target, "arrivalTile", new Vector2Int(16, 19));
+
+        var blocker = GameObject.CreatePrimitive(PrimitiveType.Cube); _objects.Add(blocker);
+        blocker.transform.position = new Vector3(16f, 1f, 19f);
+        blocker.transform.localScale = new Vector3(2f, 2f, 2f);
+        Physics.SyncTransforms();
+
+        var resolve = Type("WorldTeleporter").GetMethod("TryResolveLanding", BindingFlags.Static | BindingFlags.NonPublic);
+        object[] args = { player, logic, target, null };
+        Assert.That(resolve.Invoke(null, args), Is.True);
+        var landed = (Vector3)args[3];
+        Assert.That(Vector2.Distance(new Vector2(landed.x, landed.z), new Vector2(16f, 19f)), Is.GreaterThan(1.5f));
+        Assert.That(Vector2.Distance(new Vector2(landed.x, landed.z), new Vector2(16f, 16f)), Is.LessThanOrEqualTo(4.5f));
+
+        // 텔레포터 주변 폴백 지점이 절벽 아래(-10m)인 경우 추락 착지를 거부해야 합니다.
+        for (int x = 0; x < 32; x++)
+        {
+            for (int y = 0; y < 32; y++)
+            {
+                if ((x == 16 && y == 16) || (x == 16 && y == 19)) continue;
+                heights[x, y] = -10f;
+            }
+        }
+        object[] cliffArgs = { player, logic, target, null };
+        Assert.That(resolve.Invoke(null, cliffArgs), Is.False);
+    }
+
+    [UnityTest] public IEnumerator Highlands_CreatesPairForEveryHighlandsAndMesaNode()
+    {
+        object context = null;
+        var rects = new[]
+        {
+            new RectInt(44, 46, 36, 34),
+            new RectInt(5, 5, 28, 28),
+            new RectInt(39, 5, 28, 28),
+            new RectInt(73, 5, 28, 28),
+            new RectInt(87, 77, 30, 30),
+            new RectInt(),
+            new RectInt(5, 87, 30, 30),
+            new RectInt(45, 87, 30, 30)
+        };
+        yield return Generate(218, c => context = c, rectangles: rects, configure: c =>
+        {
+            var graph = Get(c, "GraphData");
+            var nodes = (IList)Get(graph, "Nodes");
+            var edges = (IList)Get(graph, "NodeConnections");
+            var heights = (float[,])Get(Get(c, "LogicData"), "HeightWorld");
+
+            Set(Get(nodes[4], "RegionData"), "LandformType", EnumValue("LandformType", "Highlands"));
+            Set(Get(nodes[4], "RegionData"), "BaseHeightLevel", EnumValue("HeightLevel", "Mesa"));
+
+            Set(Get(nodes[6], "BiomeData"), "BiomeType", EnumValue("BiomeType", "Snow"));
+            Set(Get(nodes[6], "RegionData"), "LandformType", EnumValue("LandformType", "Highlands"));
+            Set(Get(nodes[6], "RegionData"), "BaseHeightLevel", EnumValue("HeightLevel", "Mesa"));
+
+            Set(Get(nodes[7], "BiomeData"), "BiomeType", EnumValue("BiomeType", "Plains"));
+            Set(Get(nodes[7], "RegionData"), "LandformType", EnumValue("LandformType", "Default"));
+            Set(Get(nodes[7], "RegionData"), "BaseHeightLevel", EnumValue("HeightLevel", "Mesa"));
+
+            foreach (Vector2Int tile in rects[6].allPositionsWithin) heights[tile.x, tile.y] = 30f;
+            foreach (Vector2Int tile in rects[7].allPositionsWithin) heights[tile.x, tile.y] = 30f;
+            edges.Add(New("NodeConnection", nodes[0], nodes[6]));
+            edges.Add(New("NodeConnection", nodes[0], nodes[7]));
+        });
+
+        var entries = Entries(context);
+        var highlands = entries.Where(e => (bool)Get(e, "highlands")).ToList();
+        Assert.That(highlands.Count, Is.EqualTo(6), "고원/메사 지역 3곳마다 각각 1쌍씩 총 6개 출입구가 배치되어야 합니다.");
+        foreach (int highRegion in new[] { 4, 6, 7 })
+        {
+            var gate = highlands.Single(e => (int)Get(e, "regionIndex") == highRegion);
+            var partner = highlands.Single(e => (int)Get(e, "id") == (int)Get(gate, "targetId"));
+            int partnerRegion = (int)Get(partner, "regionIndex");
+            Assert.That(partnerRegion, Is.Not.EqualTo(4).And.Not.EqualTo(6).And.Not.EqualTo(7));
+        }
+    }
+
+    [Test] public void Minimap_AssignsSameColorPerPair_AndDistinctColorsAcrossPairs()
+    {
+        var go = new GameObject("TeleportPairColors", typeof(RectTransform)); _objects.Add(go);
+        var nav = go.AddComponent(Type("UI_MapViewport"));
+        var graphic = go.AddComponent(Type("UI_TeleportMarkerGraphic"));
+        Type("UI_MapViewport").GetField("_contentSize", BindingFlags.Instance | BindingFlags.NonPublic)
+            .SetValue(nav, new Vector2(400f, 400f));
+
+        object logic = New("WorldLogicData", new Vector2Int(128, 128), 16);
+        var entries = (IList)Get(logic, "Teleports");
+        void AddEntry(int id, int targetId, bool highlands, Vector2Int tile)
+        {
+            object e = New("WorldTeleportPlacement");
+            Set(e, "id", id);
+            Set(e, "targetId", targetId);
+            Set(e, "highlands", highlands);
+            Set(e, "tile", tile);
+            entries.Add(e);
+        }
+
+        AddEntry(1, 2, true, new Vector2Int(20, 20));
+        AddEntry(2, 1, true, new Vector2Int(80, 80));
+        AddEntry(3, 4, true, new Vector2Int(30, 30));
+        AddEntry(4, 3, true, new Vector2Int(90, 90));
+        AddEntry(10, 11, false, new Vector2Int(40, 40));
+        AddEntry(11, 10, false, new Vector2Int(50, 50));
+        AddEntry(12, 13, false, new Vector2Int(60, 60));
+        AddEntry(13, 12, false, new Vector2Int(70, 70));
+
+        var map = New("WorldMapData", null, null, new Vector2Int(128, 128), logic);
+        Call(graphic, "Configure", map, nav, false);
+        var populate = graphic.GetType().GetMethod("OnPopulateMesh", BindingFlags.Instance | BindingFlags.NonPublic,
+            null, new[] { typeof(VertexHelper) }, null);
+        using var vh = new VertexHelper();
+        populate.Invoke(graphic, new object[] { vh });
+
+        Assert.That(vh.currentVertCount, Is.EqualTo(64));
+        Color32 InnerColor(int entryIndex)
+        {
+            UIVertex v = default;
+            vh.PopulateUIVertex(ref v, entryIndex * 8 + 4);
+            return v.color;
+        }
+
+        Color32 h1a = InnerColor(0), h1b = InnerColor(1);
+        Color32 h2a = InnerColor(2), h2b = InnerColor(3);
+        Color32 s1a = InnerColor(4), s1b = InnerColor(5);
+        Color32 s2a = InnerColor(6), s2b = InnerColor(7);
+
+        Assert.That(h1a, Is.EqualTo(h1b));
+        Assert.That(h2a, Is.EqualTo(h2b));
+        Assert.That(s1a, Is.EqualTo(s1b));
+        Assert.That(s2a, Is.EqualTo(s2b));
+        Assert.That(h1a, Is.EqualTo(new Color32(255, 220, 30, 255)));
+        Assert.That(s1a, Is.EqualTo(new Color32(185, 70, 255, 255)));
+        Assert.That(new HashSet<Color32> { h1a, h2a, s1a, s2a }.Count, Is.EqualTo(4));
     }
 
     [UnityTest] public IEnumerator Minimap_DrawsYellowAndPurpleDiamonds_AtFixedSizeAcrossZoom()

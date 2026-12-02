@@ -34,32 +34,56 @@ public sealed class TeleportDisposer : IGraphPipelineStage
         _random = new System.Random(unchecked(_settings.WorldSeed + 811));
         _settings.TeleportSettings ??= new WorldTeleportSettings();
 
-        // Highlands는 전체 월드에 정확히 한 연결을 만듭니다.
-        var highlands = _graph.Nodes.Where(IsHighlands).ToList();
-        bool placed = false;
-        foreach (Node highland in highlands)
+        // Highlands/Mesa 계열 노드는 그래프(NodeConnection)로 연결된 모든 인접 지역과 양방향 텔레포트로 연결합니다.
+        var nodeIndices = new Dictionary<Node, int>(_graph.Nodes.Count);
+        for (int i = 0; i < _graph.Nodes.Count; i++)
+            if (_graph.Nodes[i] != null) nodeIndices[_graph.Nodes[i]] = i;
+
+        var highlandEdges = new List<(int a, int b)>();
+        var seenEdges = new HashSet<(int, int)>();
+        foreach (var conn in _graph.NodeConnections)
         {
-            int highIndex = _graph.Nodes.IndexOf(highland);
-            var approachable = GetApproachRegions(highland);
-            // 요구 키를 얻는 낮은 티어 지역을 우선하고, 같은 티어에서는 직접 연결된 지역을 우선합니다.
-            foreach (Node other in approachable.Where(n => ProvidesHighlandsKeys(n, highland))
-                         .OrderByDescending(n => n.RegionData.RequiredTier)
-                         .ThenBy(n => Connected(n, highland) ? 0 : 1)
-                         .ThenBy(n => (n.Position - highland.Position).sqrMagnitude).ThenBy(n => n.Index))
+            if (conn == null || conn.ParentNode == null || conn.ChildNode == null) continue;
+            if (!nodeIndices.TryGetValue(conn.ParentNode, out int pIdx) ||
+                !nodeIndices.TryGetValue(conn.ChildNode, out int cIdx) || pIdx == cIdx) continue;
+            if (conn.ParentNode.OwnedTiles == null || conn.ParentNode.OwnedTiles.Count == 0 ||
+                conn.ChildNode.OwnedTiles == null || conn.ChildNode.OwnedTiles.Count == 0) continue;
+            if (!IsHighlands(conn.ParentNode) && !IsHighlands(conn.ChildNode)) continue;
+            int aIdx = Math.Min(pIdx, cIdx);
+            int bIdx = Math.Max(pIdx, cIdx);
+            if (seenEdges.Add((aIdx, bIdx))) highlandEdges.Add((aIdx, bIdx));
+        }
+        highlandEdges.Sort((x, y) => x.a != y.a ? x.a.CompareTo(y.a) : x.b.CompareTo(y.b));
+
+        var highlandCache = new Dictionary<int, (HashSet<Vector2Int> top, HashSet<Vector2Int> component)>();
+        var approachCache = new Dictionary<int, HashSet<Vector2Int>>();
+        var placedHighlandNodes = new HashSet<int>();
+        foreach (var (aIdx, bIdx) in highlandEdges)
+        {
+            ct.ThrowIfCancellationRequested();
+            Node nodeA = _graph.Nodes[aIdx];
+            Node nodeB = _graph.Nodes[bIdx];
+            if (!TryFindHighlandsEdgeEndpointPad(aIdx, nodeB.Position, highlandCache, approachCache, out var padA, out var arrivalA) ||
+                !TryFindHighlandsEdgeEndpointPad(bIdx, nodeA.Position, highlandCache, approachCache, out var padB, out var arrivalB))
             {
-                ct.ThrowIfCancellationRequested();
-                int otherIndex = _graph.Nodes.IndexOf(other);
-                if (!TryFindPad(highIndex, other.Position, out var a, out var aa) ||
-                    !TryFindPad(otherIndex, highland.Position, out var b, out var ba)) continue;
-                AddPair(highIndex, a, aa, otherIndex, b, ba, true);
-                placed = true;
-                break;
+                throw new InvalidOperationException(
+                    $"Highlands 연결({RegionLabel(nodeA, aIdx)} <-> {RegionLabel(nodeB, bIdx)})에 필수 텔레포트 발판을 확보하지 못했습니다.");
             }
-            if (placed) break;
+            AddPair(aIdx, padA, arrivalA, bIdx, padB, arrivalB, true);
+            if (IsHighlands(nodeA)) placedHighlandNodes.Add(aIdx);
+            if (IsHighlands(nodeB)) placedHighlandNodes.Add(bIdx);
             await UniTask.Yield(ct);
         }
-        if (highlands.Count > 0 && !placed)
-            throw new InvalidOperationException("Highlands보다 낮은 티어에서 요구 키를 제공하는 접근 가능한 지역에 필수 텔레포트 발판을 확보하지 못했습니다.");
+
+        for (int i = 0; i < _graph.Nodes.Count; i++)
+        {
+            Node node = _graph.Nodes[i];
+            if (IsHighlands(node) && node.OwnedTiles != null && node.OwnedTiles.Count > 0 && !placedHighlandNodes.Contains(i))
+            {
+                throw new InvalidOperationException(
+                    $"Highlands({RegionLabel(node, i)})에 연결된 그래프 간선이 없어 텔레포터를 배치하지 못했습니다.");
+            }
+        }
 
         var ends = _graph.Nodes.Where(n => n.Depth > 1 && !IsHighlands(n) &&
             !_graph.NodeConnections.Any(c => c.ParentNode == n && c.ChildNode.Depth != n.Depth))
@@ -140,43 +164,57 @@ public sealed class TeleportDisposer : IGraphPipelineStage
         Debug.Log($"[Teleport] Highlands {(_logic.Teleports.Count(p => p.highlands) / 2)}쌍, 숏컷 {_logic.Teleports.Count(p => !p.highlands) / 2}쌍 배치");
     }
 
-    private bool Connected(Node a, Node b) => _graph.NodeConnections.Any(c =>
-        c.ParentNode == a && c.ChildNode == b || c.ParentNode == b && c.ChildNode == a);
-    private static bool IsHighlands(Node n) => n.BiomeData != null && n.BiomeData.BiomeType == BiomeType.Highlands;
+    private static bool IsHighlands(Node n) =>
+        n != null && (n.BiomeData != null && n.BiomeData.BiomeType == BiomeType.Highlands ||
+                      n.RegionData != null && (n.RegionData.LandformType == LandformType.Highlands ||
+                                               n.RegionData.BaseHeightLevel >= HeightLevel.Mesa));
     private bool Inside(int x, int y) => x >= 0 && y >= 0 && x < _logic.TerrainSize.x && y < _logic.TerrainSize.y;
 
-    private HashSet<Node> GetApproachRegions(Node highland)
-    {
-        int highestTier = Math.Max(0, highland.RegionData.RequiredTier - 1);
-        var reachable = new HashSet<Node>();
-        var queue = new Queue<Node>();
-        foreach (var start in _graph.Nodes.Where(n => n.Depth == 1 && !IsHighlands(n) &&
-                     n.RegionData != null && n.RegionData.RequiredTier <= highestTier))
-        {
-            reachable.Add(start);
-            queue.Enqueue(start);
-        }
-        while (queue.Count > 0)
-        {
-            Node node = queue.Dequeue();
-            foreach (var connection in _graph.NodeConnections)
-            {
-                Node neighbor = connection.ParentNode == node ? connection.ChildNode :
-                    connection.ChildNode == node ? connection.ParentNode : null;
-                if (neighbor == null || IsHighlands(neighbor) || neighbor.RegionData == null ||
-                    neighbor.RegionData.RequiredTier > highestTier || !reachable.Add(neighbor)) continue;
-                queue.Enqueue(neighbor);
-            }
-        }
-        return reachable;
-    }
+    private static string RegionLabel(Node node, int index) =>
+        node != null && node.RegionData != null ? node.RegionData.RegionName : index.ToString();
 
-    private static bool ProvidesHighlandsKeys(Node source, Node highland)
+    private bool TryFindHighlandsEdgeEndpointPad(
+        int regionIndex,
+        Vector2 towardsPosition,
+        Dictionary<int, (HashSet<Vector2Int> top, HashSet<Vector2Int> component)> highlandCache,
+        Dictionary<int, HashSet<Vector2Int>> approachCache,
+        out Vector2Int tile,
+        out Vector2Int arrival)
     {
-        var locks = highland.RegionData.LockIDs;
-        if (locks == null || locks.Count == 0) return true;
-        var keys = source.RegionData.GivenKeyIDs;
-        return locks.All(id => id == Locks.LOCK_NONE || keys != null && LockResolver.CanUnlock(id, keys));
+        Node node = _graph.Nodes[regionIndex];
+        if (IsHighlands(node))
+        {
+            if (!highlandCache.TryGetValue(regionIndex, out var cached))
+            {
+                var top = BuildHighlandsPlateauWalkableSet(regionIndex, out var component);
+                cached = (top, component);
+                highlandCache[regionIndex] = cached;
+            }
+
+            if (TryFindPad(regionIndex, towardsPosition, cached.top, 4, 2, out tile, out arrival))
+                return true;
+            if (cached.component.Count > cached.top.Count)
+                return TryFindPad(regionIndex, towardsPosition, cached.component, 2, 1, out tile, out arrival);
+            return false;
+        }
+
+        if (!approachCache.TryGetValue(regionIndex, out var walkableSet))
+        {
+            var connectedNonHighlands = new HashSet<int>();
+            foreach (var conn in _graph.NodeConnections)
+            {
+                if (conn == null) continue;
+                Node neighbor = conn.ParentNode == node ? conn.ChildNode :
+                    conn.ChildNode == node ? conn.ParentNode : null;
+                if (neighbor == null || IsHighlands(neighbor)) continue;
+                int neighborIdx = _graph.Nodes.IndexOf(neighbor);
+                if (neighborIdx >= 0 && neighborIdx != regionIndex) connectedNonHighlands.Add(neighborIdx);
+            }
+            walkableSet = BuildApproachWalkableSet(regionIndex, connectedNonHighlands);
+            approachCache[regionIndex] = walkableSet;
+        }
+
+        return TryFindPad(regionIndex, towardsPosition, walkableSet, 3, 2, out tile, out arrival);
     }
 
     private async UniTask MeasureBranchDepthAsync(int region, int parent, List<Vector2Int> entries, CancellationToken ct)
@@ -233,47 +271,322 @@ public sealed class TeleportDisposer : IGraphPipelineStage
         return squaredDistance >= min * min && squaredDistance <= max * max;
     }
 
+    private const float DiagonalStepLength = 1.41421356f;
+
+    private float MaxSlopeRise() => Mathf.Tan(Mathf.Clamp(_settings.TeleportSettings.maxSlope, 0f, 89f) * Mathf.Deg2Rad);
+
+    // 텔레포터 착지 허용 경사(normal.y >= 0.65 ≈ 49.5도)와 플레이어 등반 한계보다 여유 있게 45도로 상한을 둔다.
+    private float WalkableStepRise() =>
+        Mathf.Max(0.25f, Mathf.Tan(Mathf.Min(Mathf.Clamp(_settings.TeleportSettings.maxSlope, 0f, 89f), 45f) * Mathf.Deg2Rad));
+
+    private bool IsStepWalkable(Vector2Int a, Vector2Int b, float maxCardinalRise)
+    {
+        float factor = (a.x != b.x && a.y != b.y) ? DiagonalStepLength : 1f;
+        return Mathf.Abs(_logic.HeightWorld[a.x, a.y] - _logic.HeightWorld[b.x, b.y]) <= maxCardinalRise * factor;
+    }
+
+    private float LocalMaxSlope(int region, Vector2Int tile)
+    {
+        float center = _logic.HeightWorld[tile.x, tile.y];
+        float maxSlope = 0f;
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            {
+                if (dx == 0 && dy == 0) continue;
+                int nx = tile.x + dx;
+                int ny = tile.y + dy;
+                if (_logic.GetRegionAt(nx, ny) != region) continue;
+                float dist = (dx != 0 && dy != 0) ? DiagonalStepLength : 1f;
+                float slope = Mathf.Abs(_logic.HeightWorld[nx, ny] - center) / dist;
+                if (slope > maxSlope) maxSlope = slope;
+            }
+        }
+        return maxSlope;
+    }
+
     private bool Flat(int region, Vector2Int tile, int radius)
     {
         if (!Inside(tile.x, tile.y)) return false;
         float height = _logic.HeightWorld[tile.x, tile.y];
-        float rise = Mathf.Tan(_settings.TeleportSettings.maxSlope * Mathf.Deg2Rad);
+        float rise = MaxSlopeRise();
         for (int x = -radius; x <= radius; x++)
+        {
             for (int y = -radius; y <= radius; y++)
             {
-                if (_logic.GetRegionAt(tile.x + x, tile.y + y) != region) return false;
-                if (Mathf.Abs(_logic.HeightWorld[tile.x + x, tile.y + y] - height) >
+                int tx = tile.x + x;
+                int ty = tile.y + y;
+                if (_logic.GetRegionAt(tx, ty) != region) return false;
+                if (Mathf.Abs(_logic.HeightWorld[tx, ty] - height) >
                     Mathf.Max(0.25f, rise * new Vector2(x, y).magnitude)) return false;
             }
+        }
+
+        // 중심 대비 높이차만 보면 반경 내 인접 타일끼리의 급단차를 놓칠 수 있어 인접 경사를 함께 검사한다.
+        float stepRise = Mathf.Max(0.25f, rise);
+        float diagRise = stepRise * DiagonalStepLength;
+        for (int x = -radius; x <= radius; x++)
+        {
+            for (int y = -radius; y <= radius; y++)
+            {
+                int tx = tile.x + x;
+                int ty = tile.y + y;
+                float h = _logic.HeightWorld[tx, ty];
+                if (x < radius && Mathf.Abs(_logic.HeightWorld[tx + 1, ty] - h) > stepRise) return false;
+                if (y < radius && Mathf.Abs(_logic.HeightWorld[tx, ty + 1] - h) > stepRise) return false;
+                if (x < radius && y < radius && Mathf.Abs(_logic.HeightWorld[tx + 1, ty + 1] - h) > diagRise) return false;
+                if (x < radius && y > -radius && Mathf.Abs(_logic.HeightWorld[tx + 1, ty - 1] - h) > diagRise) return false;
+            }
+        }
         return true;
     }
 
-    private bool Pad(int region, Vector2Int tile, out Vector2Int arrival)
+    private bool Pad(int region, Vector2Int tile, out Vector2Int arrival,
+        int padRadius = 2, int arrivalRadius = 1, HashSet<Vector2Int> allowedTiles = null)
     {
         arrival = default;
+        if (allowedTiles != null && !allowedTiles.Contains(tile)) return false;
         var position = new Vector3(tile.x, 0f, tile.y);
         if (WorldSpawnArea.Contains(_logic, position, 4f) || WorldTeleportPlacement.Contains(_logic, position, 4f) ||
-            !Flat(region, tile, 2)) return false;
-        foreach (Vector2Int direction in Directions)
+            !Flat(region, tile, padRadius)) return false;
+
+        float pathRise = Mathf.Max(0.25f, MaxSlopeRise());
+        Vector2 regionCenter = _graph.Nodes[region].Position;
+        bool found = false;
+        float bestEdgeDist = float.NegativeInfinity;
+        float bestLocalSlope = float.PositiveInfinity;
+        float bestCenterDistSq = float.PositiveInfinity;
+
+        for (int dirIndex = 0; dirIndex < Directions.Length; dirIndex++)
         {
-            var candidate = tile + direction * 3;
-            if (!Flat(region, candidate, 1) ||
+            Vector2Int direction = Directions[dirIndex];
+            Vector2Int candidate = tile + direction * 3;
+            if (allowedTiles != null && !allowedTiles.Contains(candidate)) continue;
+            if (!Flat(region, candidate, arrivalRadius) ||
                 WorldTeleportPlacement.Contains(_logic, new Vector3(candidate.x, 0f, candidate.y), 2f)) continue;
-            arrival = candidate;
-            return true;
+
+            bool pathValid = true;
+            for (int step = 0; step < 3; step++)
+            {
+                Vector2Int p0 = tile + direction * step;
+                Vector2Int p1 = tile + direction * (step + 1);
+                if (_logic.GetRegionAt(p1.x, p1.y) != region ||
+                    (allowedTiles != null && !allowedTiles.Contains(p1)) ||
+                    !IsStepWalkable(p0, p1, pathRise))
+                {
+                    pathValid = false;
+                    break;
+                }
+            }
+            if (!pathValid) continue;
+
+            float edgeDist = _logic.RegionEdgeDataWorld != null
+                ? _logic.RegionEdgeDataWorld[candidate.x, candidate.y].Distance
+                : 0f;
+            float localSlope = LocalMaxSlope(region, candidate);
+            float centerDistSq = ((Vector2)candidate - regionCenter).sqrMagnitude;
+
+            bool better = !found;
+            if (!better)
+            {
+                if (edgeDist > bestEdgeDist + 0.01f) better = true;
+                else if (Mathf.Abs(edgeDist - bestEdgeDist) <= 0.01f)
+                {
+                    if (localSlope < bestLocalSlope - 0.01f) better = true;
+                    else if (Mathf.Abs(localSlope - bestLocalSlope) <= 0.01f && centerDistSq < bestCenterDistSq) better = true;
+                }
+            }
+
+            if (better)
+            {
+                found = true;
+                arrival = candidate;
+                bestEdgeDist = edgeDist;
+                bestLocalSlope = localSlope;
+                bestCenterDistSq = centerDistSq;
+            }
         }
+        return found;
+    }
+
+    private HashSet<Vector2Int> BuildHighlandsPlateauWalkableSet(int highIndex, out HashSet<Vector2Int> plateauComponent)
+    {
+        var result = new HashSet<Vector2Int>();
+        plateauComponent = new HashSet<Vector2Int>();
+        Node node = _graph.Nodes[highIndex];
+        if (node == null || node.OwnedTiles == null || node.OwnedTiles.Count == 0) return result;
+
+        float minH = float.PositiveInfinity;
+        float maxH = float.NegativeInfinity;
+        foreach (Vector2Int t in node.OwnedTiles)
+        {
+            if (_logic.GetRegionAt(t.x, t.y) != highIndex) continue;
+            float h = _logic.HeightWorld[t.x, t.y];
+            if (h < minH) minH = h;
+            if (h > maxH) maxH = h;
+        }
+        if (float.IsPositiveInfinity(minH)) return result;
+
+        float amp = node.RegionData != null && node.RegionData.TerrainNoiseParameters != null
+            ? node.RegionData.TerrainNoiseParameters.HeightVarianceBlocks
+            : 0f;
+        float topThreshold = (maxH - minH > 2f)
+            ? Mathf.Max(maxH - Mathf.Max(6f, amp * 2.5f), minH + (maxH - minH) * 0.75f)
+            : minH - 1f;
+
+        List<Vector2Int> bestComponent = FindBestWalkableComponent(highIndex, node.OwnedTiles, WalkableStepRise(), topThreshold);
+        if (bestComponent == null) return result;
+
+        foreach (Vector2Int t in bestComponent)
+        {
+            plateauComponent.Add(t);
+            if (_logic.HeightWorld[t.x, t.y] >= topThreshold) result.Add(t);
+        }
+        if (result.Count == 0)
+            foreach (Vector2Int t in bestComponent) result.Add(t);
+        return result;
+    }
+
+    private HashSet<Vector2Int> BuildApproachWalkableSet(int regionIndex, HashSet<int> connectedApproachIndices)
+    {
+        var result = new HashSet<Vector2Int>();
+        Node node = _graph.Nodes[regionIndex];
+        if (node == null || node.OwnedTiles == null || node.OwnedTiles.Count == 0) return result;
+
+        float walkableRise = WalkableStepRise();
+        var queue = new Queue<Vector2Int>();
+
+        if (Inside(_logic.SpawnTile.x, _logic.SpawnTile.y) &&
+            _logic.GetRegionAt(_logic.SpawnTile.x, _logic.SpawnTile.y) == regionIndex &&
+            result.Add(_logic.SpawnTile))
+        {
+            queue.Enqueue(_logic.SpawnTile);
+        }
+
+        if (connectedApproachIndices != null && connectedApproachIndices.Count > 0)
+        {
+            foreach (Vector2Int t in node.OwnedTiles)
+            {
+                if (_logic.GetRegionAt(t.x, t.y) != regionIndex) continue;
+                foreach (Vector2Int dir in Directions)
+                {
+                    Vector2Int n = t + dir;
+                    int owner = _logic.GetRegionAt(n.x, n.y);
+                    if (owner != regionIndex && connectedApproachIndices.Contains(owner) &&
+                        IsStepWalkable(t, n, walkableRise))
+                    {
+                        if (result.Add(t)) queue.Enqueue(t);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (queue.Count > 0)
+        {
+            ExpandWalkableQueue(regionIndex, walkableRise, queue, result);
+            return result;
+        }
+
+        // 육로가 맞닿지 않는 섬 구조 등에서는 가장 큰 보행 가능 연결 영역을 사용한다.
+        List<Vector2Int> bestComponent = FindBestWalkableComponent(regionIndex, node.OwnedTiles, walkableRise, null);
+        if (bestComponent != null)
+            foreach (Vector2Int t in bestComponent) result.Add(t);
+        return result;
+    }
+
+    private List<Vector2Int> FindBestWalkableComponent(int regionIndex, IReadOnlyList<Vector2Int> ownedTiles,
+        float walkableRise, float? topThreshold)
+    {
+        int width = _logic.TerrainSize.x;
+        var visited = new HashSet<Vector2Int>();
+        var queue = new Queue<Vector2Int>();
+        List<Vector2Int> bestComponent = null;
+        int bestTopCount = -1;
+        int bestMinLinear = int.MaxValue;
+
+        foreach (Vector2Int seed in ownedTiles)
+        {
+            if (_logic.GetRegionAt(seed.x, seed.y) != regionIndex || !visited.Add(seed)) continue;
+
+            var component = new List<Vector2Int>();
+            queue.Enqueue(seed);
+            while (queue.Count > 0)
+            {
+                Vector2Int curr = queue.Dequeue();
+                component.Add(curr);
+                foreach (Vector2Int dir in Directions)
+                {
+                    Vector2Int next = curr + dir;
+                    if (_logic.GetRegionAt(next.x, next.y) != regionIndex ||
+                        !IsStepWalkable(curr, next, walkableRise) ||
+                        !visited.Add(next)) continue;
+                    queue.Enqueue(next);
+                }
+            }
+
+            int topCount = 0;
+            int minLinear = int.MaxValue;
+            foreach (Vector2Int t in component)
+            {
+                if (topThreshold.HasValue && _logic.HeightWorld[t.x, t.y] >= topThreshold.Value) topCount++;
+                int linear = t.y * width + t.x;
+                if (linear < minLinear) minLinear = linear;
+            }
+
+            if (bestComponent == null ||
+                topCount > bestTopCount ||
+                (topCount == bestTopCount && (component.Count > bestComponent.Count ||
+                                              (component.Count == bestComponent.Count && minLinear < bestMinLinear))))
+            {
+                bestComponent = component;
+                bestTopCount = topCount;
+                bestMinLinear = minLinear;
+            }
+        }
+        return bestComponent;
+    }
+
+    private void ExpandWalkableQueue(int regionIndex, float walkableRise, Queue<Vector2Int> queue, HashSet<Vector2Int> visited)
+    {
+        while (queue.Count > 0)
+        {
+            Vector2Int curr = queue.Dequeue();
+            foreach (Vector2Int dir in Directions)
+            {
+                Vector2Int next = curr + dir;
+                if (_logic.GetRegionAt(next.x, next.y) != regionIndex ||
+                    !IsStepWalkable(curr, next, walkableRise) ||
+                    !visited.Add(next)) continue;
+                queue.Enqueue(next);
+            }
+        }
+    }
+
+    private bool TryFindPad(int region, Vector2 near, HashSet<Vector2Int> allowedTiles,
+        int preferredPadRadius, int preferredArrivalRadius, out Vector2Int tile, out Vector2Int arrival)
+    {
+        if (TryFindPadWithRadius(region, near, allowedTiles, preferredPadRadius, preferredArrivalRadius, out tile, out arrival))
+            return true;
+        if (preferredPadRadius != 2 || preferredArrivalRadius != 1)
+            return TryFindPadWithRadius(region, near, allowedTiles, 2, 1, out tile, out arrival);
         return false;
     }
 
-    private bool TryFindPad(int region, Vector2 near, out Vector2Int tile, out Vector2Int arrival)
+    private bool TryFindPadWithRadius(int region, Vector2 near, HashSet<Vector2Int> allowedTiles,
+        int padRadius, int arrivalRadius, out Vector2Int tile, out Vector2Int arrival)
     {
         tile = arrival = default;
         float best = float.PositiveInfinity;
         bool found = false;
         foreach (var candidate in _graph.Nodes[region].OwnedTiles)
         {
+            if (_logic.GetRegionAt(candidate.x, candidate.y) != region) continue;
             float distance = ((Vector2)candidate - near).sqrMagnitude;
-            if (distance >= best || !Pad(region, candidate, out var landing)) continue;
+            if (distance > best) continue;
+            if (found && Mathf.Approximately(distance, best) &&
+                (candidate.x > tile.x || (candidate.x == tile.x && candidate.y >= tile.y))) continue;
+            if (!Pad(region, candidate, out var landing, padRadius, arrivalRadius, allowedTiles)) continue;
             tile = candidate; arrival = landing; best = distance; found = true;
         }
         return found;
